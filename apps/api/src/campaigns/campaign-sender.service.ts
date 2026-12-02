@@ -71,7 +71,14 @@ export function greetingName(displayName: string | null | undefined): string {
 export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('CampaignSender');
 
+  /** True when every broadcast is sent by the server (BROADCAST_WORKER=on). */
   enabled = false;
+  /**
+   * True when the server sends scheduled broadcasts. Scheduled ones cannot rely on a browser tab being open at the
+   * chosen time, so they are always server-sent, even while BROADCAST_WORKER is off and "send now" still runs from
+   * the browser. BROADCAST_SCHEDULER=off turns this off.
+   */
+  scheduling = false;
   stub = false;
 
   private timer: NodeJS.Timeout | null = null;
@@ -85,7 +92,13 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
     private config: ConfigService,
     private whatsapp: WhatsappIntegrationService,
     private broadcastChat: BroadcastChatService,
-  ) {}
+  ) {
+    // Read here, not in onModuleInit: Nest runs the module's init hooks side by side, and CampaignsService reads
+    // `scheduling` in its own onModuleInit.
+    this.stub = this.config.get<string>('BROADCAST_SENDER') === 'stub';
+    this.enabled = this.config.get<string>('BROADCAST_WORKER') === 'on';
+    this.scheduling = this.config.get<string>('BROADCAST_SCHEDULER') !== 'off';
+  }
 
   private get msgsPerSecond(): number {
     const n = Number(this.config.get('BROADCAST_MSGS_PER_SEC'));
@@ -93,15 +106,16 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit() {
-    this.stub = this.config.get<string>('BROADCAST_SENDER') === 'stub';
     if (this.stub && this.config.get<string>('NODE_ENV') === 'production') {
       throw new Error('BROADCAST_SENDER=stub must never be enabled in production');
     }
 
-    this.enabled = this.config.get<string>('BROADCAST_WORKER') === 'on';
-    if (!this.enabled) {
+    if (!this.enabled && !this.scheduling) {
       this.logger.log('Server-side broadcast sending is OFF (set BROADCAST_WORKER=on to enable). Browser-side sending stays in use.');
       return;
+    }
+    if (!this.enabled) {
+      this.logger.log('Server sends scheduled broadcasts only; "send now" broadcasts still run from the browser (BROADCAST_WORKER=on moves them to the server too).');
     }
 
     if (this.stub) this.logger.warn('STUB SENDER ACTIVE: no WhatsApp messages will actually be sent.');
@@ -113,7 +127,7 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
     }
 
     this.timer = setInterval(() => void this.tick(), TICK_MS);
-    this.logger.log(`Broadcast worker started (max ${this.msgsPerSecond} messages/sec).`);
+    this.logger.log(`Broadcast worker started (max ${this.msgsPerSecond} messages/sec${this.enabled ? '' : ', scheduled broadcasts only'}).`);
   }
 
   async onModuleDestroy() {
@@ -153,8 +167,15 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
     const started = Date.now();
 
     const campaign = await this.prisma.campaign.findFirst({
-      where: { status: 'SENDING', segmentJson: { path: ['serverSend'], equals: true } },
-      orderBy: { createdAt: 'asc' },
+      where: {
+        status: 'SENDING',
+        AND: [
+          { segmentJson: { path: ['serverSend'], equals: true } },
+          // With the full worker off, only broadcasts that were scheduled are the server's to send.
+          ...(this.enabled ? [] : [{ segmentJson: { path: ['scheduled'], equals: true } }]),
+        ],
+      },
+      orderBy: { startedAt: 'asc' },
     });
     if (!campaign) return;
 

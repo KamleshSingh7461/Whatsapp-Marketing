@@ -133,6 +133,8 @@ export interface Campaign {
   category: TemplateCategory;
   status: CampaignStatus;
   scheduledAt?: string | null;
+  /** Why a scheduled broadcast did not start (template no longer approved, nobody to send to, time missed...). */
+  scheduleError?: string | null;
   sentAt?: string | null;
   createdAt?: string | null;
   startedAt?: string | null;

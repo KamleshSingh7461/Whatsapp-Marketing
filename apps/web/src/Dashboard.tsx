@@ -304,6 +304,8 @@ export function Dashboard() {
 
   // True when the server owns broadcast sending (survives closing the browser).
   const [serverSendEnabled, setServerSendEnabled] = useState<boolean>(false);
+  // True when the server can send broadcasts at a chosen time (the "Schedule for later" option).
+  const [schedulingEnabled, setSchedulingEnabled] = useState<boolean>(false);
 
   const [flows, setFlows] = useState<AutomationFlow[]>(() => {
     try {
@@ -539,7 +541,10 @@ export function Dashboard() {
         if (cmp && Array.isArray(cmp) && changedSince('campaigns', cmp)) mergeServerCampaigns(cmp);
         if (s && changedSince('status', s)) setStatus(s);
         if (t && Array.isArray(t) && changedSince('templates', t)) setTemplates(t as any);
-        if (ss) setServerSendEnabled(!!ss.enabled);
+        if (ss) {
+          setServerSendEnabled(!!ss.enabled);
+          setSchedulingEnabled(!!ss.scheduling);
+        }
         if (fl && Array.isArray(fl) && changedSince('flows', fl)) setFlows(fl);
       } catch (e) {
         console.warn('Real-time sync heartbeat error:', e);
@@ -1366,11 +1371,15 @@ export function Dashboard() {
     // database and sends in the background, so closing this tab cannot stop it, and progress is
     // tracked live on this page. Only used when the server reports the worker is enabled;
     // otherwise we fall through to the browser-side loop below, exactly as before.
-    let serverMode = false;
-    try {
-      serverMode = !!(await getServerSendStatusApi()).enabled;
-    } catch {
-      serverMode = false;
+    // A scheduled broadcast always goes to the server: no browser tab can be relied on to be open at that time.
+    const scheduled = !!newCmp.scheduledAt;
+    let serverMode = scheduled;
+    if (!scheduled) {
+      try {
+        serverMode = !!(await getServerSendStatusApi()).enabled;
+      } catch {
+        serverMode = false;
+      }
     }
     if (serverMode) {
       try {
@@ -1380,10 +1389,11 @@ export function Dashboard() {
           language: templates.find(t => t.name === newCmp.templateName)?.language,
           category: newCmp.category,
           targetTags: newCmp.targetTags,
+          ...(scheduled ? { scheduledAt: newCmp.scheduledAt! } : {}),
         });
         setCampaigns(prev => [created, ...prev.filter(c => c.id !== created.id)]);
       } catch (err: any) {
-        alert(`This broadcast was not sent.\n\n${err?.message || 'The server rejected the request.'}`);
+        alert(`This broadcast was not ${scheduled ? 'scheduled' : 'sent'}.\n\n${err?.message || 'The server rejected the request.'}`);
       }
       return;
     }
@@ -1811,6 +1821,7 @@ export function Dashboard() {
               currentUser={user}
               onLaunchCampaign={handleLaunchCampaign}
               serverSendEnabled={serverSendEnabled}
+              schedulingEnabled={schedulingEnabled}
               onCampaignAction={handleCampaignAction}
             />
           )}

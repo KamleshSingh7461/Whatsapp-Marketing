@@ -9520,6 +9520,65 @@ td {
   color: #667781;
 }
 
+/* When to send: Send now / Schedule for later */
+.wa-bc-when {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.wa-bc-when-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #d1d7db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #3b4a54;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wa-bc-when-opt.is-on {
+  border-color: #008069;
+  background: #e7f6f2;
+  color: #005c4b;
+}
+
+.wa-bc-when-opt input {
+  accent-color: #008069;
+  margin: 0;
+}
+
+.wa-bc-when-opt:focus-within {
+  outline: 3px solid rgba(0, 168, 132, 0.35);
+  outline-offset: 1px;
+}
+
+.wa-bc-when-input {
+  margin-top: 8px;
+}
+
+.wa-bc-when + .wa-bc-when-input + p {
+  margin-top: 6px;
+}
+
+.wa-bc-schedule-error {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #b3261e;
+}
+
+@media (max-width: 480px) {
+  .wa-bc-when {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Details panel */
 .wa-bc-table tbody tr.wa-bc-detail-row td {
   padding: 0;

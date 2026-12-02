@@ -45,6 +45,29 @@ All state is in Postgres, so a restart or crash loses nothing.
 - **Stub mode** (`BROADCAST_SENDER=stub`) simulates sending with no network call. The API refuses to
   start with it when `NODE_ENV=production`.
 
+## Scheduled broadcasts
+
+In **New broadcast**, *When to send* offers **Send now** or **Schedule for later** (a date and time in the
+sender's own time zone, from one minute to 60 days ahead).
+
+- **Always sent by the server**, even while `BROADCAST_WORKER` is off. Nobody's browser can be relied on to be
+  open at the chosen time. With the worker off, the server sends **only** scheduled broadcasts; *Send now*
+  still runs from the browser tab as before.
+- **Saved as `Scheduled`, with nobody queued.** The template and audience are checked when it is scheduled
+  (so mistakes show up on the form) and **again at the scheduled time**: contacts who opted in since are
+  included, anyone who opted out since is not messaged, and people Meta is refusing are left out as usual.
+  From then on it is an ordinary server-sent broadcast: live progress, Pause / Resume / Cancel, Report.
+- **Cancel** on a scheduled broadcast stops it before anyone is messaged.
+- **If it cannot start**, it is marked `Failed` with the reason shown in the list: the template is no longer
+  approved, or nobody in the audience can be messaged.
+- **If the server was down at the scheduled time** (for example the hosting account was suspended), it is
+  still sent when the server is back, up to **6 hours late**. Later than that it is marked `Failed` ("missed")
+  and not sent, because a promotion arriving a day late can do more harm than good. Schedule it again if it is
+  still wanted.
+- The server checks for due broadcasts every 15 seconds, so one can start up to about 15 seconds after its time.
+
+No database change is needed: `Campaign.scheduledAt` and the `SCHEDULED` status were in the schema from the start.
+
 ## Settings (`apps/api/.env`)
 
 | Variable | Default | Meaning |
@@ -52,6 +75,7 @@ All state is in Postgres, so a restart or crash loses nothing.
 | `BROADCAST_WORKER` | unset (off) | Set to `on` to enable server-side sending. |
 | `BROADCAST_MSGS_PER_SEC` | `10` | Max messages per second (capped at 40). |
 | `BROADCAST_DAILY_LIMIT` | from Meta tier | Override the rolling-24h recipient cap. |
+| `BROADCAST_SCHEDULER` | unset (on) | `off` removes *Schedule for later* and stops the server sending scheduled broadcasts. |
 | `BROADCAST_SENDER` | unset (real) | `stub` = simulate, never contact Meta (not allowed in production). |
 
 Assumes **one** API instance.

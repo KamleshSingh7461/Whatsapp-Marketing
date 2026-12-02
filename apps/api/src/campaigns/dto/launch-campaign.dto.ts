@@ -22,4 +22,9 @@ export class LaunchCampaignDto {
   @IsArray()
   @IsString({ each: true })
   targetTags?: string[];
+
+  /** When set (ISO date with time zone), the broadcast is saved as SCHEDULED and the server sends it at that time. */
+  @IsOptional()
+  @IsString()
+  scheduledAt?: string;
 }

@@ -36,6 +36,8 @@ interface CampaignsViewProps {
   onLaunchCampaign: (campaign: Campaign) => void;
   /** True when the server owns sending, so the modal can say the tab may be closed. */
   serverSendEnabled?: boolean;
+  /** True when the server can send a broadcast at a chosen time ("Schedule for later"). */
+  schedulingEnabled?: boolean;
   onCampaignAction?: (id: string, action: BroadcastAction) => void;
 }
 
@@ -50,6 +52,30 @@ const STATUS_META: Record<string, { label: string; tone: 'done' | 'live' | 'idle
   FAILED: { label: 'Failed', tone: 'fail' },
   CANCELLED: { label: 'Cancelled', tone: 'idle' },
 };
+
+/** A datetime-local input value ("2026-12-02T18:30") for a date, in this computer's time zone. */
+const toLocalInput = (d: Date) => {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+};
+
+/** Default send time offered: an hour from now, on the next quarter hour. */
+const defaultScheduleInput = () => {
+  const d = new Date(Date.now() + 60 * 60 * 1000);
+  d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
+  return toLocalInput(d);
+};
+
+const formatWhen = (iso: string | Date) =>
+  new Date(iso).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+const localTimeZone = (() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch {
+    return '';
+  }
+})();
 
 const pct = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0);
 
@@ -283,12 +309,15 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
   currentUser,
   onLaunchCampaign,
   serverSendEnabled = false,
+  schedulingEnabled = false,
   onCampaignAction,
 }) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [campaignName, setCampaignName] = useState('');
   const [selectedTemplateId, setSelectedTemplateId] = useState(templates[0]?.id || '');
+  const [sendWhen, setSendWhen] = useState<'now' | 'later'>('now');
+  const [scheduleInput, setScheduleInput] = useState(defaultScheduleInput);
 
   // Extract all unique tags present across contacts in CRM (batches are listed separately below)
   const crmTags = Array.from(new Set(contacts.flatMap(c => c.tags || []))).filter(t => t && !isBatchLikeTag(t));
@@ -324,7 +353,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
   // Top cards: only measured broadcasts count (per-number records updated by Meta's receipts). Older broadcasts only
   // have numbers estimated at launch, so they are left out rather than shown as if real.
   const measured = campaigns.filter(c => c.progress);
-  const unmeasuredCount = campaigns.length - measured.length;
+  // Scheduled broadcasts that have not sent anything (waiting, cancelled or not started) are not "older".
+  const unmeasuredCount = campaigns.filter(c => !c.progress && !(c.scheduledAt && !c.startedAt)).length;
   const sum = (f: (p: NonNullable<Campaign['progress']>) => number) => measured.reduce((n, c) => n + f(c.progress!), 0);
   const totalAccepted = sum(p => p.accepted);
   const totalDelivered = sum(p => p.delivered + p.read);
@@ -332,9 +362,22 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
   const totalFailed = sum(p => p.failed);
   const totalAttempted = totalAccepted + totalFailed;
 
+  // The chosen send time, read as this computer's local time. Null while "Send now" is selected.
+  const scheduleLater = schedulingEnabled && sendWhen === 'later';
+  const scheduleDate = scheduleLater && scheduleInput ? new Date(scheduleInput) : null;
+  const scheduleProblem = !scheduleLater
+    ? ''
+    : !scheduleDate || Number.isNaN(scheduleDate.getTime())
+      ? 'Choose a date and time.'
+      : scheduleDate.getTime() < Date.now() + 60_000
+        ? 'Choose a time at least a minute from now.'
+        : scheduleDate.getTime() > Date.now() + 60 * 24 * 3600 * 1000
+          ? 'Choose a time within the next 60 days.'
+          : '';
+
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!campaignName.trim() || recipientsCount === 0) return;
+    if (!campaignName.trim() || recipientsCount === 0 || scheduleProblem) return;
 
     const chosenTemplate = templates.find(t => t.id === selectedTemplateId) || templates[0] || {
       id: 'tpl_default',
@@ -348,8 +391,9 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
       templateId: chosenTemplate.id,
       templateName: chosenTemplate.name,
       category: chosenTemplate.category,
-      status: 'SENDING',
-      sentAt: new Date().toISOString(),
+      status: scheduleDate ? 'SCHEDULED' : 'SENDING',
+      sentAt: scheduleDate ? null : new Date().toISOString(),
+      scheduledAt: scheduleDate ? scheduleDate.toISOString() : null,
       targetTags: [selectedTag],
       totalRecipients: recipientsCount,
       // Nothing is guessed: delivered / read / failed come from Meta's receipts once the sends are recorded.
@@ -368,6 +412,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
     onLaunchCampaign(newCampaign);
     setIsModalOpen(false);
     setCampaignName('');
+    setSendWhen('now');
   };
 
   // The template the modal is currently pointing at (same fallback rule as handleCreate)
@@ -378,6 +423,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
 
   const openModal = () => {
     if (nextBatch) setSelectedTag(nextBatch.tag);
+    setScheduleInput(defaultScheduleInput());
     setIsModalOpen(true);
   };
 
@@ -507,6 +553,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                 // Pause / resume / cancel only exist for broadcasts the server sends.
                 const serverActive = !!cmp.serverSend && (cmp.status === 'SENDING' || cmp.status === 'PAUSED');
                 const readPct = p ? pct(p.read, p.delivered + p.read) : 0;
+                // Scheduled and not started yet (or it could not start): no per-number records exist.
+                const waitingToSend = cmp.status === 'SCHEDULED';
+                const didNotStart = !p && !!cmp.scheduleError;
+                const notSentYet = !p && !!cmp.scheduledAt && !cmp.startedAt;
                 const notMeasuredTitle =
                   'Sent before per-number reports existed: only an estimate made at launch was kept, so no figures are shown.';
 
@@ -531,7 +581,39 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                       </span>
                     </td>
                     <td data-label="Delivery">
-                      {p ? (
+                      {waitingToSend ? (
+                        <>
+                          <div className="wa-bc-delivery">
+                            <strong>{cmp.scheduledAt ? formatWhen(cmp.scheduledAt) : 'Scheduled'}</strong>
+                          </div>
+                          <div className="wa-bc-muted">
+                            {cmp.totalRecipients.toLocaleString()} {cmp.totalRecipients === 1 ? 'contact' : 'contacts'} right now. The
+                            audience is checked again at send time.
+                          </div>
+                          {canCreate && onCampaignAction && cmp.serverSend && (
+                            <div className="wa-bc-actions">
+                              <button
+                                type="button"
+                                className="wa-bc-act is-danger"
+                                onClick={() => {
+                                  if (window.confirm('Cancel this scheduled broadcast? Nobody has been messaged yet, and nobody will be.')) {
+                                    onCampaignAction(cmp.id, 'cancel');
+                                  }
+                                }}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      ) : didNotStart ? (
+                        <>
+                          {cmp.scheduledAt && (
+                            <div className="wa-bc-muted">Was scheduled for {formatWhen(cmp.scheduledAt)}</div>
+                          )}
+                          <div className="wa-bc-schedule-error">{cmp.scheduleError}</div>
+                        </>
+                      ) : p ? (
                         <>
                           <div className="wa-bc-delivery">
                             <strong>{p.accepted.toLocaleString()}</strong>
@@ -577,6 +659,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                             </button>
                           </div>
                         </>
+                      ) : cmp.scheduledAt && !cmp.startedAt ? (
+                        <div className="wa-bc-muted">Was scheduled for {formatWhen(cmp.scheduledAt)}. Nobody was messaged.</div>
                       ) : (
                         <>
                           <div className="wa-bc-delivery">
@@ -599,14 +683,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                           <div className="wa-bc-eng wa-bc-muted" title="Replies are not linked to a broadcast yet.">Replies: not tracked yet</div>
                         </>
                       ) : (
-                        <div className="wa-bc-muted" title={notMeasuredTitle}>Not measured</div>
+                        <div className="wa-bc-muted" title={notSentYet ? undefined : notMeasuredTitle}>{notSentYet ? '-' : 'Not measured'}</div>
                       )}
                     </td>
                     <td data-label="Sales">
                       {p ? (
                         <div className="wa-bc-muted" title="Order attribution is not connected to broadcasts yet.">Not tracked yet</div>
                       ) : (
-                        <div className="wa-bc-muted" title={notMeasuredTitle}>Not measured</div>
+                        <div className="wa-bc-muted" title={notSentYet ? undefined : notMeasuredTitle}>{notSentYet ? '-' : 'Not measured'}</div>
                       )}
                     </td>
                     <td data-label="Meta spend">
@@ -618,7 +702,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                           {formatCurrency(cmp.stats.cost, currency, 2)}
                         </div>
                       ) : (
-                        <div className="wa-bc-muted" title={notMeasuredTitle}>Not measured</div>
+                        <div className="wa-bc-muted" title={notSentYet ? undefined : notMeasuredTitle}>{notSentYet ? '-' : 'Not measured'}</div>
                       )}
                     </td>
                   </tr>
@@ -853,18 +937,62 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                 </div>
               </div>
 
+              {schedulingEnabled && (
+                <div className="wa-form-group">
+                  <span className="wa-form-label" id="wa-bc-when-label">When to send</span>
+                  <div className="wa-bc-when" role="radiogroup" aria-labelledby="wa-bc-when-label">
+                    <label className={`wa-bc-when-opt ${sendWhen === 'now' ? 'is-on' : ''}`}>
+                      <input type="radio" name="wa-bc-when" value="now" checked={sendWhen === 'now'} onChange={() => setSendWhen('now')} />
+                      Send now
+                    </label>
+                    <label className={`wa-bc-when-opt ${sendWhen === 'later' ? 'is-on' : ''}`}>
+                      <input type="radio" name="wa-bc-when" value="later" checked={sendWhen === 'later'} onChange={() => setSendWhen('later')} />
+                      Schedule for later
+                    </label>
+                  </div>
+                  {sendWhen === 'later' && (
+                    <>
+                      <input
+                        type="datetime-local"
+                        className="wa-modal-input wa-bc-when-input"
+                        aria-label="Date and time to send"
+                        value={scheduleInput}
+                        min={toLocalInput(new Date(Date.now() + 60_000))}
+                        max={toLocalInput(new Date(Date.now() + 60 * 24 * 3600 * 1000))}
+                        onChange={e => setScheduleInput(e.target.value)}
+                        required
+                      />
+                      <p className={scheduleProblem ? 'wa-bc-schedule-error' : 'wa-bc-mode'}>
+                        {scheduleProblem ||
+                          `Sends ${formatWhen(scheduleDate!)}${localTimeZone ? ` (${localTimeZone} time)` : ''}. Who receives it is worked out again at that time: new opted-in contacts are included and anyone who opted out is left out.`}
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+
               <p className="wa-bc-mode">
-                {serverSendEnabled
-                  ? 'Sending runs on the server. You can close this page and track progress here.'
-                  : 'Sending runs from this browser tab. Keep it open until it finishes.'}
+                {scheduleLater
+                  ? 'The server sends it at that time, so you can close this page. Until then you can cancel it from the list.'
+                  : serverSendEnabled
+                    ? 'Sending runs on the server. You can close this page and track progress here.'
+                    : 'Sending runs from this browser tab. Keep it open until it finishes.'}
               </p>
 
               <div className="wa-modal-actions">
                 <button type="button" className="wa-modal-cancel-btn" onClick={() => setIsModalOpen(false)}>
                   Cancel
                 </button>
-                <button type="submit" className="wa-modal-submit-btn" disabled={!campaignName.trim() || recipientsCount === 0}>
-                  {recipientsCount > 0 ? `Send to ${recipientsCount.toLocaleString()} ${recipientsCount === 1 ? 'contact' : 'contacts'}` : 'Send broadcast'}
+                <button
+                  type="submit"
+                  className="wa-modal-submit-btn"
+                  disabled={!campaignName.trim() || recipientsCount === 0 || !!scheduleProblem}
+                >
+                  {scheduleLater
+                    ? 'Schedule broadcast'
+                    : recipientsCount > 0
+                      ? `Send to ${recipientsCount.toLocaleString()} ${recipientsCount === 1 ? 'contact' : 'contacts'}`
+                      : 'Send broadcast'}
                 </button>
               </div>
             </form>

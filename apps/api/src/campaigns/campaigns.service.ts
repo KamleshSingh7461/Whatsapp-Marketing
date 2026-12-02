@@ -4,6 +4,8 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Campaign, Prisma, RecipientStatus } from '@prisma/client';
@@ -15,6 +17,9 @@ import { CampaignProgress, estimateCostUSD, loadCounts, summarize } from './camp
 import { isMetaBlocked } from '../delivery-blocks/delivery-blocks.logic';
 import { WhatsappIntegrationService } from '../whatsapp-integration/whatsapp-integration.service';
 import { BroadcastChatService } from './broadcast-chat.service';
+import { checkScheduleTime, scheduleDecision } from './campaign-schedule.logic';
+
+const SCHEDULE_TICK_MS = 15_000;
 
 const ALL_OPTED_IN = 'All Opted-In';
 const INTERNAL_TEST_GROUP = 'Internal Team Test Group';
@@ -23,8 +28,10 @@ const INTERNAL_TEAM_TAG = 'Internal Team';
 const LEGACY_STATS = { sent: 0, delivered: 0, read: 0, clickedOrReplied: 0, converted: 0, failed: 0, revenue: 0, cost: 0 };
 
 @Injectable()
-export class CampaignsService {
+export class CampaignsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(CampaignsService.name);
+  private scheduleTimer: NodeJS.Timeout | null = null;
+  private scheduleBusy = false;
 
   constructor(
     private prisma: PrismaService,
@@ -33,6 +40,16 @@ export class CampaignsService {
     private whatsapp: WhatsappIntegrationService,
     private broadcastChat: BroadcastChatService,
   ) {}
+
+  onModuleInit() {
+    if (!this.sender.scheduling) return;
+    this.scheduleTimer = setInterval(() => void this.startDueScheduled(), SCHEDULE_TICK_MS);
+    void this.startDueScheduled();
+  }
+
+  onModuleDestroy() {
+    if (this.scheduleTimer) clearInterval(this.scheduleTimer);
+  }
 
   // ---------------------------------------------------------------- listing
 
@@ -44,7 +61,9 @@ export class CampaignsService {
     // Measured: there is one record per number, kept up to date by Meta's delivery receipts. Server-sent campaigns
     // always are; browser-sent ones are since they started recording each send. Older ones only have the estimate
     // made at launch.
-    const measured = serverSend || Object.keys(counts ?? {}).length > 0;
+    // A scheduled broadcast that has not started has no per-number records yet: nothing to measure.
+    const notStarted = !!seg.scheduled && !c.startedAt;
+    const measured = !notStarted && (serverSend || Object.keys(counts ?? {}).length > 0);
     const progress = measured ? summarize(counts ?? {}) : undefined;
 
     const stats = progress
@@ -78,6 +97,9 @@ export class CampaignsService {
       targetTags: seg.targetTags || [],
       totalRecipients: progress ? progress.total : seg.totalRecipients || 1000,
       status: c.status,
+      scheduledAt: c.scheduledAt ? c.scheduledAt.toISOString() : null,
+      /** Why a scheduled broadcast did not start (template no longer approved, nobody to send to, time missed...). */
+      scheduleError: seg.scheduleError || null,
       createdAt: c.createdAt.toISOString(),
       startedAt: c.startedAt ? c.startedAt.toISOString() : null,
       completedAt: c.completedAt ? c.completedAt.toISOString() : null,
@@ -231,7 +253,7 @@ export class CampaignsService {
   // ---------------------------------------------------------------- server-side sending
 
   get serverSendEnabled() {
-    return { enabled: this.sender.enabled, stub: this.sender.stub };
+    return { enabled: this.sender.enabled, scheduling: this.sender.scheduling, stub: this.sender.stub };
   }
 
   /** Same audience definition as apps/web/src/lib/campaignAudience.ts. Opt-in is always required. */
@@ -279,28 +301,60 @@ export class CampaignsService {
     return { name: String(t.name), language: String(t.language), category: String(t.category || 'MARKETING'), usesName: vars.length === 1 };
   }
 
+  private audienceError(audience: { skippedMetaBlocked: number }) {
+    return new BadRequestException(
+      audience.skippedMetaBlocked > 0
+        ? `Everyone in this audience (${audience.skippedMetaBlocked}) is resting because Meta recently refused to deliver to them. Try again later or choose another audience.`
+        : 'No opted-in contacts match the selected audience.',
+    );
+  }
+
+  /** Creates one QUEUED row per recipient: the worker sends them from there. */
+  private async queueRecipients(
+    tx: Prisma.TransactionClient,
+    campaignId: string,
+    contacts: Array<{ id: string; phone: string; displayName: string | null }>,
+  ) {
+    for (let i = 0; i < contacts.length; i += 1000) {
+      await tx.campaignRecipient.createMany({
+        data: contacts.slice(i, i + 1000).map(ct => ({
+          campaignId,
+          contactId: ct.id,
+          phone: ct.phone,
+          displayName: ct.displayName,
+        })),
+        skipDuplicates: true,
+      });
+    }
+  }
+
   async launch(dto: LaunchCampaignDto) {
-    if (!this.sender.enabled) {
+    const scheduled = dto.scheduledAt !== undefined && dto.scheduledAt !== null && dto.scheduledAt !== '';
+    if (scheduled ? !this.sender.scheduling : !this.sender.enabled) {
       throw new ServiceUnavailableException({
         code: 'SERVER_SEND_DISABLED',
-        message: 'Server-side sending is not enabled on this server.',
+        message: scheduled
+          ? 'Scheduled broadcasts are turned off on this server (BROADCAST_SCHEDULER=off).'
+          : 'Server-side sending is not enabled on this server.',
       });
     }
 
     const name = dto.name.trim();
     if (!name) throw new BadRequestException('Campaign name is required.');
 
+    let scheduledAt: Date | null = null;
+    if (scheduled) {
+      const check = checkScheduleTime(String(dto.scheduledAt), new Date());
+      if (!check.ok) throw new BadRequestException(check.message);
+      scheduledAt = check.at;
+    }
+
     const template = await this.requireSendableTemplate(dto.templateName, dto.language);
     const targetTags = dto.targetTags ?? [];
     const audience = await this.resolveRecipients(targetTags);
     const contacts = audience.recipients;
-    if (contacts.length === 0) {
-      throw new BadRequestException(
-        audience.skippedMetaBlocked > 0
-          ? `Everyone in this audience (${audience.skippedMetaBlocked}) is resting because Meta recently refused to deliver to them. Try again later or choose another audience.`
-          : 'No opted-in contacts match the selected audience.',
-      );
-    }
+    // Checked now as well as at send time, so a mistake shows up while the person is still on the form.
+    if (contacts.length === 0) throw this.audienceError(audience);
 
     // Double-click / retry guard: the same name launched in the last two minutes is almost certainly a duplicate.
     const recent = await this.prisma.campaign.findFirst({
@@ -310,37 +364,34 @@ export class CampaignsService {
       throw new ConflictException('A broadcast with this name was just launched. Check the list before sending again.');
     }
 
+    const segmentJson = {
+      serverSend: true,
+      ...(scheduledAt ? { scheduled: true } : {}),
+      templateName: template.name,
+      language: template.language,
+      category: template.category,
+      usesName: template.usesName,
+      targetTags,
+      totalRecipients: contacts.length,
+      skippedMetaBlocked: audience.skippedMetaBlocked,
+    };
+
+    if (scheduledAt) {
+      // Nobody is queued yet: the audience is worked out again at the scheduled time, so contacts added in the meantime
+      // are included and anyone who opted out in the meantime is not messaged.
+      const c = await this.prisma.campaign.create({
+        data: { name, status: 'SCHEDULED', scheduledAt, segmentJson, stats: { ...LEGACY_STATS } },
+      });
+      this.logger.log(`Campaign ${c.id} "${name}" scheduled for ${scheduledAt.toISOString()} (${contacts.length} recipients right now).`);
+      return this.getOneDto(c.id);
+    }
+
     const campaign = await this.prisma.$transaction(
       async tx => {
         const c = await tx.campaign.create({
-          data: {
-            name,
-            status: 'SENDING',
-            startedAt: new Date(),
-            segmentJson: {
-              serverSend: true,
-              templateName: template.name,
-              language: template.language,
-              category: template.category,
-              usesName: template.usesName,
-              targetTags,
-              totalRecipients: contacts.length,
-              skippedMetaBlocked: audience.skippedMetaBlocked,
-            },
-            stats: { ...LEGACY_STATS },
-          },
+          data: { name, status: 'SENDING', startedAt: new Date(), segmentJson, stats: { ...LEGACY_STATS } },
         });
-        for (let i = 0; i < contacts.length; i += 1000) {
-          await tx.campaignRecipient.createMany({
-            data: contacts.slice(i, i + 1000).map(ct => ({
-              campaignId: c.id,
-              contactId: ct.id,
-              phone: ct.phone,
-              displayName: ct.displayName,
-            })),
-            skipDuplicates: true,
-          });
-        }
+        await this.queueRecipients(tx, c.id, contacts);
         return c;
       },
       { timeout: 60_000, maxWait: 10_000 },
@@ -348,6 +399,98 @@ export class CampaignsService {
 
     this.logger.log(`Campaign ${campaign.id} "${name}" queued for ${contacts.length} recipients.`);
     return this.getOneDto(campaign.id);
+  }
+
+  /** Starts every scheduled broadcast whose time has come. Runs every few seconds while scheduling is on. */
+  async startDueScheduled() {
+    if (this.scheduleBusy) return;
+    this.scheduleBusy = true;
+    try {
+      const due = await this.prisma.campaign.findMany({
+        where: { status: 'SCHEDULED', scheduledAt: { lte: new Date() } },
+        orderBy: { scheduledAt: 'asc' },
+      });
+      for (const c of due) {
+        try {
+          await this.startScheduled(c);
+        } catch (e: any) {
+          // Left SCHEDULED, so the next tick tries again (a database hiccup should not lose the broadcast).
+          this.logger.error(`Could not start scheduled campaign ${c.id}: ${e?.message ?? e}`);
+        }
+      }
+    } catch (e: any) {
+      this.logger.error(`Scheduled broadcast check failed: ${e?.message ?? e}`);
+    } finally {
+      this.scheduleBusy = false;
+    }
+  }
+
+  /** Marks a scheduled broadcast as not sent, with the reason shown on the Broadcasts page. */
+  private async failScheduled(c: Campaign, reason: string) {
+    await this.prisma.campaign.updateMany({
+      where: { id: c.id, status: 'SCHEDULED' },
+      data: {
+        status: 'FAILED',
+        completedAt: new Date(),
+        segmentJson: { ...((c.segmentJson as any) || {}), scheduleError: reason },
+      },
+    });
+    this.logger.warn(`Scheduled campaign ${c.id} "${c.name}": ${reason}`);
+  }
+
+  private async startScheduled(c: Campaign) {
+    const seg = (c.segmentJson as any) || {};
+    if (!seg.serverSend || !c.scheduledAt) return;
+
+    if (scheduleDecision(c.scheduledAt, new Date()) === 'missed') {
+      return this.failScheduled(
+        c,
+        'Not sent: the server was not running at the scheduled time, and by the time it was back it was more than 6 hours late. Schedule it again if it is still wanted.',
+      );
+    }
+
+    // The template may have been paused, rejected or edited since the broadcast was scheduled.
+    let template: Awaited<ReturnType<CampaignsService['requireSendableTemplate']>>;
+    try {
+      template = await this.requireSendableTemplate(seg.templateName, seg.language);
+    } catch (e: any) {
+      if (e instanceof BadRequestException) return this.failScheduled(c, `Not sent: ${e.message}`);
+      throw e;
+    }
+
+    const targetTags: string[] = Array.isArray(seg.targetTags) ? seg.targetTags : [];
+    const audience = await this.resolveRecipients(targetTags);
+    if (audience.recipients.length === 0) {
+      return this.failScheduled(c, `Not sent: ${this.audienceError(audience).message}`);
+    }
+
+    const started = await this.prisma.$transaction(
+      async tx => {
+        // Claim it first: if it was cancelled a moment ago, or already started, nothing is queued.
+        const claim = await tx.campaign.updateMany({
+          where: { id: c.id, status: 'SCHEDULED' },
+          data: {
+            status: 'SENDING',
+            startedAt: new Date(),
+            segmentJson: {
+              ...seg,
+              language: template.language,
+              category: template.category,
+              usesName: template.usesName,
+              totalRecipients: audience.recipients.length,
+              skippedMetaBlocked: audience.skippedMetaBlocked,
+            },
+          },
+        });
+        if (claim.count === 0) return false;
+        await this.queueRecipients(tx, c.id, audience.recipients);
+        return true;
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    );
+    if (started) {
+      this.logger.log(`Scheduled campaign ${c.id} "${c.name}" started: ${audience.recipients.length} recipients queued.`);
+    }
   }
 
   private async requireServerCampaign(id: string) {
@@ -376,8 +519,17 @@ export class CampaignsService {
   /** Stops sending. Anything already handed to Meta stays as it is; unsent recipients are cancelled. */
   async cancel(id: string) {
     const c = await this.requireServerCampaign(id);
+    if (c.status === 'SCHEDULED') {
+      // Nothing has been queued yet. Guarded on the status, in case it started a moment ago.
+      const r = await this.prisma.campaign.updateMany({
+        where: { id, status: 'SCHEDULED' },
+        data: { status: 'CANCELLED', completedAt: new Date() },
+      });
+      if (r.count === 0) throw new BadRequestException('This broadcast has just started sending. Refresh, then pause or cancel it.');
+      return this.getOneDto(id);
+    }
     if (c.status !== 'SENDING' && c.status !== 'PAUSED') {
-      throw new BadRequestException(`Only a sending or paused campaign can be cancelled (this one is ${c.status}).`);
+      throw new BadRequestException(`Only a sending, paused or scheduled campaign can be cancelled (this one is ${c.status}).`);
     }
     await this.prisma.$transaction([
       this.prisma.campaignRecipient.updateMany({ where: { campaignId: id, status: 'QUEUED' }, data: { status: 'CANCELLED' } }),

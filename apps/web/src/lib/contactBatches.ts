@@ -52,9 +52,12 @@ export function batchOptions(
     .map(tag => {
       const number = batchNumberOf(tag);
       const m = BATCH_TAG.exec(tag)!;
+      // A broadcast scheduled for this batch counts (so it is not scheduled twice); one cancelled or failed before it
+      // started never messaged anyone, so it does not.
       const sentWith = campaigns
         .filter(c => c.status !== 'DRAFT' && c.templateName === templateName && (c.targetTags || []).includes(tag))
-        .map(c => ({ name: c.name, templateName: c.templateName, at: c.sentAt || c.startedAt || c.createdAt || null }))
+        .filter(c => !(c.scheduledAt && !c.startedAt && c.status !== 'SCHEDULED'))
+        .map(c => ({ name: c.name, templateName: c.templateName, at: c.sentAt || c.startedAt || c.scheduledAt || c.createdAt || null }))
         .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
       return {
         tag,

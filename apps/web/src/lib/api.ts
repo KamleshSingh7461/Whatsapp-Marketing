@@ -307,7 +307,7 @@ export async function updateCampaignApi(id: string, update: { status?: any; stat
 
 // Server-side broadcast sending: the server owns the send loop, so it survives closing the browser.
 export async function getServerSendStatusApi() {
-  return apiFetch<{ enabled: boolean; stub: boolean }>('/campaigns/server-send');
+  return apiFetch<{ enabled: boolean; scheduling?: boolean; stub: boolean }>('/campaigns/server-send');
 }
 
 export async function launchCampaignApi(body: {
@@ -316,6 +316,8 @@ export async function launchCampaignApi(body: {
   language?: string;
   category?: string;
   targetTags?: string[];
+  /** ISO date with time zone: the server saves the broadcast as Scheduled and sends it then. */
+  scheduledAt?: string;
 }) {
   return apiFetch<any>('/campaigns/launch', {
     method: 'POST',
