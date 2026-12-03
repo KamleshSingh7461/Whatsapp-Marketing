@@ -243,6 +243,12 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
         code: btn?.example?.[0] || btn?.example || btn?.code,
       })),
     );
+    // Samples from the form's defaults or a previous template would be sent to Meta as this template's examples.
+    setVarValues(
+      Object.fromEntries(
+        Array.from(new Set(`${b.header?.text || ''} ${b.body || ''}`.match(/\{\{\d+\}\}/g) || [])).map((v) => [v.replace(/\D/g, ''), '']),
+      ),
+    );
     setFeedback(null);
     requestAnimationFrame(() => formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };

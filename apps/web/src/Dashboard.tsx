@@ -1501,6 +1501,7 @@ export function Dashboard() {
           language: newTpl.language,
           category: newTpl.category,
           bodyJson: newTpl.bodyJson,
+          sampleVariables: newTpl.sampleVariables,
         }),
       });
 
