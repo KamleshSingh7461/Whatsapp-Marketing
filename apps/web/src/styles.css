@@ -13137,6 +13137,18 @@ td {
   font-weight: 600;
 }
 
+/* Why a message was not sent or not delivered, in plain words, under the bubble's time */
+.wa-bubble-failed-reason {
+  clear: both;
+  margin: 6px 0 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #fdecea;
+  color: #b3261e;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 /* Edit button: appears on hover, always visible on touch screens */
 .wa-bubble-edit-btn {
   position: absolute;

@@ -44,6 +44,7 @@ import { stripWaFormatting } from '../lib/waFormat';
 import { WaText } from './WaText';
 import { ChatAttachment, attachmentProblem, canEditMessage, formatFileSize, senderLabel } from '../lib/chatMessage';
 import { formatBlockUntil, metaBlockOf, metaBlockReason } from '../lib/metaDelivery';
+import { chatFailure } from '../lib/broadcastReport';
 
 interface InboxViewProps {
   conversations: Conversation[];
@@ -1313,11 +1314,14 @@ export const InboxView: React.FC<InboxViewProps> = ({
                       {editedLabel}
                       <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                       {isOutbound && msg.status === 'FAILED' ? (
-                        <span className="wa-bubble-failed" title={msg.errorCode || 'Not delivered'}>Not sent</span>
+                        <span className="wa-bubble-failed" title={msg.errorCode || undefined}>{chatFailure(msg.errorCode).label}</span>
                       ) : isOutbound && (
                         <DoubleCheckIcon isRead={isRead} size={15} />
                       )}
                     </div>
+                    {isOutbound && msg.status === 'FAILED' && (
+                      <p className="wa-bubble-failed-reason" role="note">{chatFailure(msg.errorCode).reason}</p>
+                    )}
 
                     {/* Template buttons: shown for the team's reference; the customer taps them on their phone */}
                     {tpl.buttons.length > 0 && (

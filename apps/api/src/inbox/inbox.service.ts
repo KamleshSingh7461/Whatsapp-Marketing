@@ -212,6 +212,7 @@ export class InboxService {
           conversationId: conversationId,
           direction: m.direction,
           status: m.status,
+          errorCode: m.errorCode ?? undefined,
           templateId: m.templateId,
           templateData: p.templateData,
           headerText: p.headerText,

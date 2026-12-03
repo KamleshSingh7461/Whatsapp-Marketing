@@ -80,7 +80,17 @@ export function failureReason(code?: string | null, message?: string | null): st
   return code ? `Failed (code ${code})` : 'Failed';
 }
 
-const fmtTime = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+/**
+ * A chat message's stored errorCode is either Meta's delivery code from the status webhook ("131049"),
+ * or the text of the error Meta gave when the send itself was refused ("(#100) Invalid parameter").
+ */
+export function chatFailure(errorCode?: string | null): { label: string; reason: string } {
+  const raw = (errorCode || '').trim();
+  if (/^\d+$/.test(raw)) return { label: 'Not delivered', reason: failureReason(raw) };
+  return { label: 'Not sent', reason: raw ? failureReason(undefined, raw) : 'Meta did not accept this message' };
+}
+
+const fmtTime =(iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 export const REPORT_CSV_HEADER = ['Name', 'WhatsApp number', 'Status', 'Sent at', 'Delivered at', 'Read at', 'Reason', 'Error code'];
 
