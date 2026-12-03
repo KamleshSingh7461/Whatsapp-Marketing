@@ -204,6 +204,7 @@ export class WhatsappIntegrationService {
 
     try {
       let callResult = await executeCall(initialLang, dto.components);
+      const firstResult = callResult;
 
       // If failed due to language mismatch, automatically retry with alternate language code
       if (!callResult.ok) {
@@ -228,6 +229,12 @@ export class WhatsappIntegrationService {
       }
 
       if (!callResult.ok) {
+        if (callResult !== firstResult) {
+          // The retries are guesses (another language, no parameters); their error, often "does not exist in en",
+          // hides the real reason. Report Meta's answer to the send as it was made.
+          this.logger.error(`Meta WhatsApp retry also failed (${callResult.status}): ${callResult.responseText}`);
+          callResult = firstResult;
+        }
         this.logger.error(`Meta WhatsApp send failed (${callResult.status}): ${callResult.responseText}`);
         return {
           success: false,

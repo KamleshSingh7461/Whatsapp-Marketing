@@ -18,6 +18,7 @@ import { isMetaBlocked } from '../delivery-blocks/delivery-blocks.logic';
 import { WhatsappIntegrationService } from '../whatsapp-integration/whatsapp-integration.service';
 import { BroadcastChatService } from './broadcast-chat.service';
 import { checkScheduleTime, scheduleDecision } from './campaign-schedule.logic';
+import { nameComponentsFor } from './template-name.logic';
 
 const SCHEDULE_TICK_MS = 15_000;
 
@@ -226,7 +227,12 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
 
     let res: any;
     try {
-      res = await this.whatsapp.sendTemplateMessage({ to: phone, templateName: seg.templateName, language: dto.language });
+      // A template with {{1}} needs the contact's name, or Meta refuses it (#132000). Templates are cached, so this is cheap.
+      const all: any[] = await this.templates.findAll().catch(() => []);
+      const tpl = all.find(t => t.name === seg.templateName && (!dto.language || t.language === dto.language))
+        ?? all.find(t => t.name === seg.templateName);
+      const components = nameComponentsFor(tpl?.bodyJson?.body, dto.displayName);
+      res = await this.whatsapp.sendTemplateMessage({ to: phone, templateName: seg.templateName, language: dto.language, components });
     } catch (e: any) {
       res = { success: false, error: e?.message || 'Send failed' };
     }
