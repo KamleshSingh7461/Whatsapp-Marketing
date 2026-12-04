@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
-import { REST_DAYS, isBlockingCode, nextMetaDelivery, shouldClearOnDelivery } from './delivery-blocks.logic';
+import { REST_DAYS, isBlockingCode, nextMetaDelivery, shouldClearOnDelivery, shouldClearOnInbound } from './delivery-blocks.logic';
 
 /**
  * Remembers on a contact that Meta refused to deliver to them, so broadcasts skip them for a while.
@@ -61,5 +61,14 @@ export class DeliveryBlocksService {
         UPDATE "Contact" SET "attributes" = "attributes" - 'metaDelivery', "updatedAt" = NOW() WHERE "id" = ${contact.id}`;
       this.logger.log(`A message reached +${contact.phone.replace(/\D/g, '')}, so their "undeliverable" mark was cleared.`);
     }
+  }
+
+  /** Call when an inbound message arrives from a contact. Clears non-opt-out cooldowns (e.g. 131049) since a 24h window is now open. */
+  async onInbound(contactId: string, attributes: unknown): Promise<boolean> {
+    if (!contactId || !shouldClearOnInbound(attributes)) return false;
+    await this.prisma.$executeRaw`
+      UPDATE "Contact" SET "attributes" = "attributes" - 'metaDelivery', "updatedAt" = NOW() WHERE "id" = ${contactId}`;
+    this.logger.log(`Contact ${contactId} replied (24h window open), so their Meta delivery cooldown was cleared.`);
+    return true;
   }
 }

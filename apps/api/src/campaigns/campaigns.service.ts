@@ -544,15 +544,19 @@ export class CampaignsService implements OnModuleInit, OnModuleDestroy {
     return this.getOneDto(id);
   }
 
-  /** Explicit, admin-triggered retry of failed recipients (including interrupted ones). */
+  /** Explicit, admin-triggered retry of failed recipients (skips explicit 131050 marketing opt-outs). */
   async retryFailed(id: string) {
     const c = await this.requireServerCampaign(id);
     if (c.status === 'CANCELLED') throw new BadRequestException('A cancelled campaign cannot be retried.');
     const r = await this.prisma.campaignRecipient.updateMany({
-      where: { campaignId: id, status: 'FAILED' },
+      where: {
+        campaignId: id,
+        status: 'FAILED',
+        OR: [{ errorCode: null }, { errorCode: { not: '131050' } }],
+      },
       data: { status: 'QUEUED', errorCode: null, errorMessage: null },
     });
-    if (r.count === 0) throw new BadRequestException('There are no failed recipients to retry.');
+    if (r.count === 0) throw new BadRequestException('There are no retryable failed recipients (opt-outs are skipped).');
     if (c.status !== 'PAUSED') {
       await this.prisma.campaign.update({ where: { id }, data: { status: 'SENDING', completedAt: null, pauseReason: null } });
     }

@@ -10,6 +10,9 @@ const TICK_MS = 500;
 const CONCURRENCY = 5;
 const DEFAULT_MSGS_PER_SEC = 10;
 const MAX_MSGS_PER_SEC = 40;
+const RETRY_131049_CHECK_MS = 60_000;
+const DEFAULT_131049_RETRY_HOURS = 26;
+const RETRY_131049_LOOKBACK_DAYS = 7;
 
 // Meta error codes that mean "slow down", not "this recipient is bad". The message goes back to
 // the queue and the whole worker backs off, instead of burning through the audience as failures.
@@ -85,6 +88,7 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
   private busy = false;
   private stopping = false;
   private backoffUntil = 0;
+  private lastRetryCheckAt = 0;
   private limitCache: { value: number; at: number } | null = null;
 
   constructor(
@@ -98,6 +102,14 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
     this.stub = this.config.get<string>('BROADCAST_SENDER') === 'stub';
     this.enabled = this.config.get<string>('BROADCAST_WORKER') === 'on';
     this.scheduling = this.config.get<string>('BROADCAST_SCHEDULER') !== 'off';
+  }
+
+  private get retry131049Hours(): number | null {
+    const raw = String(this.config.get('META_131049_RETRY_HOURS') ?? '').trim().toLowerCase();
+    if (raw === 'off' || raw === '0' || raw === 'false') return null;
+    if (!raw) return DEFAULT_131049_RETRY_HOURS;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 1 ? Math.min(n, 168) : DEFAULT_131049_RETRY_HOURS;
   }
 
   private get msgsPerSecond(): number {
@@ -155,11 +167,109 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
     if (this.busy || this.stopping || Date.now() < this.backoffUntil) return;
     this.busy = true;
     try {
+      if (Date.now() - this.lastRetryCheckAt >= RETRY_131049_CHECK_MS) {
+        this.lastRetryCheckAt = Date.now();
+        await this.requeueDue131049();
+      }
       await this.processOnce();
     } catch (e: any) {
       this.logger.error(`Worker tick failed: ${e?.message ?? e}`);
     } finally {
       this.busy = false;
+    }
+  }
+
+  /**
+   * Re-queues recipients that Meta frequency-capped (131049) once after the rolling cap window passes.
+   * Safe against duplicates (Meta confirmed non-delivery via webhook) and capped at attempts === 1.
+   */
+  private async requeueDue131049() {
+    const retryHours = this.retry131049Hours;
+    if (retryHours === null) return;
+
+    const now = Date.now();
+    const cutoff = new Date(now - retryHours * 3600_000);
+    const oldestCampaign = new Date(now - RETRY_131049_LOOKBACK_DAYS * 86_400_000);
+
+    const campaigns = await this.prisma.campaign.findMany({
+      where: {
+        status: { in: ['COMPLETED', 'SENDING', 'FAILED'] },
+        createdAt: { gte: oldestCampaign },
+        AND: [
+          { segmentJson: { path: ['serverSend'], equals: true } },
+          ...(this.enabled ? [] : [{ segmentJson: { path: ['scheduled'], equals: true } }]),
+        ],
+      },
+      select: { id: true, name: true, status: true, stats: true, segmentJson: true },
+    });
+
+    for (const campaign of campaigns) {
+      const due = await this.prisma.campaignRecipient.findMany({
+        where: {
+          campaignId: campaign.id,
+          status: 'FAILED',
+          errorCode: '131049',
+          attempts: 1,
+          updatedAt: { lte: cutoff },
+        },
+        select: { id: true, contactId: true, phone: true },
+        take: 500,
+      });
+      if (due.length === 0) continue;
+
+      const contactIds = due.map(d => d.contactId).filter((id): id is string => !!id);
+      const phoneDigits = Array.from(new Set(due.map(d => d.phone.replace(/\D/g, '')).filter(Boolean)));
+      const phoneVariants = Array.from(new Set([...phoneDigits, ...phoneDigits.map(d => `+${d}`)]));
+      const contacts = await this.prisma.contact.findMany({
+        where: {
+          OR: [
+            ...(contactIds.length > 0 ? [{ id: { in: contactIds } }] : []),
+            ...(phoneVariants.length > 0 ? [{ phone: { in: phoneVariants } }] : []),
+          ],
+        },
+        select: { id: true, phone: true, optedIn: true, attributes: true },
+      });
+
+      const byId = new Map(contacts.map(c => [c.id, c]));
+      const byDigits = new Map(contacts.map(c => [c.phone.replace(/\D/g, ''), c]));
+
+      const eligibleIds: string[] = [];
+      const skippedIds: string[] = [];
+      for (const row of due) {
+        const contact = (row.contactId ? byId.get(row.contactId) : undefined) ?? byDigits.get(row.phone.replace(/\D/g, ''));
+        const metaCode = String((contact?.attributes as any)?.metaDelivery?.code ?? '');
+        if (!contact || !contact.optedIn || metaCode === '131050') {
+          skippedIds.push(row.id);
+        } else {
+          eligibleIds.push(row.id);
+        }
+      }
+
+      if (skippedIds.length > 0) {
+        await this.prisma.campaignRecipient.updateMany({
+          where: { id: { in: skippedIds }, status: 'FAILED', attempts: 1 },
+          data: { attempts: 2 },
+        });
+      }
+
+      if (eligibleIds.length > 0) {
+        const res = await this.prisma.campaignRecipient.updateMany({
+          where: { id: { in: eligibleIds }, status: 'FAILED', errorCode: '131049', attempts: 1 },
+          data: { status: 'QUEUED', errorCode: null, errorMessage: null },
+        });
+        if (res.count > 0) {
+          if (campaign.status !== 'SENDING') {
+            await this.prisma.campaign.updateMany({
+              where: { id: campaign.id, status: { in: ['COMPLETED', 'FAILED'] } },
+              data: { status: 'SENDING', completedAt: null, pauseReason: null },
+            });
+          }
+          await refreshCampaignStats(this.prisma, campaign);
+          this.logger.log(
+            `Auto-requeued ${res.count} frequency-capped (131049) recipient(s) for "${campaign.name}" after ${retryHours}h.`,
+          );
+        }
+      }
     }
   }
 

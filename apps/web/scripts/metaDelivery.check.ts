@@ -18,11 +18,11 @@ const refused = (code: string, at = NOW) => ({ metaDelivery: nextMetaDelivery(un
   const c = person('a', { attributes: { lifetimeValue: 5, ...refused('131049') } });
   const b = metaBlockOf(c, NOW + 1000)!;
   assert.equal(b.code, '131049'); assert.equal(b.count, 1);
-  assert.equal(b.until.getTime(), day(14));
+  assert.equal(b.until.getTime(), day(2));
   assert.match(metaBlockReason(b), /held back marketing/);
-  assert.equal(isMetaBlocked(c, day(13)), true);
-  assert.equal(isMetaBlocked(c, day(14)), false);
-  assert.match(formatBlockUntil(b), /^\d{1,2} [A-Z][a-z]{2}$/);
+  assert.equal(isMetaBlocked(c, day(1)), true);
+  assert.equal(isMetaBlocked(c, day(2)), false);
+  assert.match(formatBlockUntil(b), /^\d{1,2} [A-Z][a-z]{2,4}$/);
   console.log('ok  the browser reads exactly what the server writes, with the same expiry moment');
 }
 

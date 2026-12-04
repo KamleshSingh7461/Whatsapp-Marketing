@@ -23,7 +23,7 @@ export interface MetaDelivery {
 
 /** Days to leave a person alone after each kind of refusal. */
 export const REST_DAYS: Record<string, number> = {
-  '131049': 14, // Meta held back a marketing message to protect the person's experience
+  '131049': 2, // Meta frequency-capped marketing (rolling 24–48h window)
   '130472': 14, // The person is in a Meta test group that receives no marketing
   '131050': 180, // The person chose to stop marketing messages from us
   '131026': 30, // Undeliverable: not on WhatsApp, old app, or terms not accepted
@@ -90,4 +90,13 @@ export function nextMetaDelivery(
 export function shouldClearOnDelivery(attributes: unknown): boolean {
   const d = read((attributes as any)?.metaDelivery);
   return d !== null && String(d.code) === '131026';
+}
+
+/**
+ * When a person messages us, they prove their number works and open a 24-hour customer service window,
+ * so frequency-cap / undeliverable rests (everything except explicit 131050 opt-out) can be cleared.
+ */
+export function shouldClearOnInbound(attributes: unknown): boolean {
+  const d = read((attributes as any)?.metaDelivery);
+  return d !== null && String(d.code) !== '131050';
 }

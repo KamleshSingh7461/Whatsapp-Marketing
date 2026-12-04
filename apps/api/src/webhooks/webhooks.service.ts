@@ -132,6 +132,13 @@ export class WebhooksService {
 
     if (!contact) return;
 
+    // Customer replied -> 24h window is open, so clear non-opt-out Meta delivery cooldowns (best-effort).
+    try {
+      await this.deliveryBlocks.onInbound(contact.id, contact.attributes);
+    } catch (e: any) {
+      this.logger.warn(`Could not clear delivery cooldown on inbound for +${phone}: ${e?.message ?? e}`);
+    }
+
     const windowExpiresAt = new Date(Date.now() + SESSION_WINDOW_HOURS * 60 * 60 * 1000);
     const convId = `conv_${phone}`;
     const altConvId = `conv_${phoneWithPlus}`;
