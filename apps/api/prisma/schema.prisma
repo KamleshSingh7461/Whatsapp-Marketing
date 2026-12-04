@@ -412,6 +412,7 @@ model WhatsappAutomationConfig {
   supportStartTime   String   @default("10:00")
   supportEndTime     String   @default("18:00")
   supportWorkingDays Int[]    @default([1, 2, 3, 4, 5, 6])
+  flowConfigJson     Json?
   updatedAt          DateTime @updatedAt
 }
 

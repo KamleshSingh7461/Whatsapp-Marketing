@@ -22,6 +22,218 @@ export type BotState =
 
 export type EnquiryCategoryValue = 'BROADCASTING' | 'COURSES' | 'GENERAL';
 
+export interface MainMenuOption {
+  id: 'MENU_BROADCASTING' | 'MENU_COURSES' | 'MENU_GENERAL' | 'MENU_HUMAN';
+  title: string;
+  description: string;
+}
+
+export interface SimpleOption {
+  id: string;
+  title: string;
+}
+
+export interface ServiceOption {
+  id: string;
+  title: string;
+  fullTitle: string;
+}
+
+export interface CourseAssistOption {
+  id: 'ASSIST_CHOOSE' | 'ASSIST_REG_COURSE' | 'ASSIST_REG_MC' | 'ASSIST_REGISTERED' | 'ASSIST_HUMAN';
+  title: string;
+  description: string;
+}
+
+export interface BotFlowConfig {
+  welcomeHeader: string;
+  welcomeMessage: string;
+  returnMenuHeader: string;
+  returnMenuMessage: string;
+  menuButtonLabel: string;
+  menuOptions: MainMenuOption[];
+  broadcastEventHeader: string;
+  broadcastEventPrompt: string;
+  eventTypes: SimpleOption[];
+  broadcastDetailsPrompt: string;
+  broadcastServicesHeader: string;
+  broadcastServicesPrompt: string;
+  broadcastServices: ServiceOption[];
+  broadcastContactPrompt: string;
+  broadcastConfirmMessage: string;
+  courseInterestHeader: string;
+  courseInterestPrompt: string;
+  courseInterestButtons: Array<{
+    id: 'COURSE_OPT_COURSES' | 'COURSE_OPT_MASTERCLASS' | 'COURSE_OPT_BOTH';
+    title: string;
+  }>;
+  courseLinksIntro: string;
+  courseTitle: string;
+  courseDescription: string;
+  masterClassTitle: string;
+  masterClassDescription: string;
+  courseLinksFooter: string;
+  courseAssistanceHeader: string;
+  courseAssistancePrompt: string;
+  courseAssistOptions: CourseAssistOption[];
+  courseCapturePrompt: string;
+  courseConfirmMessage: string;
+  courseAlreadyRegisteredMessage: string;
+  generalEnquiryPrompt: string;
+  generalConfirmMessage: string;
+  humanSupportMessage: string;
+  outsideHoursMessage: string;
+  invalidResponseMessage: string;
+}
+
+export const EVENT_TYPES: SimpleOption[] = [
+  { id: 'EVT_CRICKET', title: 'Cricket' },
+  { id: 'EVT_FOOTBALL', title: 'Football' },
+  { id: 'EVT_BASKETBALL', title: 'Basketball' },
+  { id: 'EVT_VOLLEYBALL', title: 'Volleyball' },
+  { id: 'EVT_KABADDI', title: 'Kabaddi' },
+  { id: 'EVT_BADMINTON', title: 'Badminton' },
+  { id: 'EVT_OTHER', title: 'Other sporting events' },
+];
+
+export const BROADCAST_SERVICES: ServiceOption[] = [
+  { id: 'SVC_STREAMING', title: 'Live sports streaming', fullTitle: 'Live sports streaming' },
+  { id: 'SVC_MULTICAM', title: 'Multi-camera production', fullTitle: 'Multi-camera production' },
+  { id: 'SVC_SCOREBOARD', title: 'Scoreboard & graphics', fullTitle: 'Scoreboard and graphics integration' },
+  { id: 'SVC_COMMENTARY', title: 'Commentary & audio', fullTitle: 'Commentary and audio production' },
+  { id: 'SVC_COMPLETE', title: 'Complete solution', fullTitle: 'Complete broadcasting solution' },
+  { id: 'SVC_OTHER', title: 'Other requirements', fullTitle: 'Other requirements' },
+];
+
+export const COURSE_ASSIST_OPTIONS: CourseAssistOption[] = [
+  { id: 'ASSIST_CHOOSE', title: 'Help me choose course', description: 'Help me choose the right course' },
+  { id: 'ASSIST_REG_COURSE', title: 'Register for a course', description: 'I want to register for a course' },
+  { id: 'ASSIST_REG_MC', title: 'Register Master Class', description: 'I want to register for a Master Class' },
+  { id: 'ASSIST_REGISTERED', title: 'Already registered', description: 'I have already registered' },
+  { id: 'ASSIST_HUMAN', title: 'Talk to FGSN Learn', description: 'Talk to the FGSN Learn Team' },
+];
+
+export const DEFAULT_FLOW_CONFIG: BotFlowConfig = {
+  welcomeHeader: 'FREEDOM GLOBAL SPORTS NETWORK',
+  welcomeMessage:
+    'Hello! Welcome to FREEDOM GLOBAL SPORTS NETWORK (FGSN).\n\n' +
+    'Thank you for reaching out to us.\n\n' +
+    'We are here to assist you with sports broadcasting, media production, professional media courses and master classes.\n\n' +
+    'Please select an option below:\n\n' +
+    '1️⃣ Broadcasting & Media Production\n' +
+    '2️⃣ Media Courses & Master Classes\n' +
+    '3️⃣ General Enquiry\n' +
+    '4️⃣ Talk to Our Team',
+  returnMenuHeader: 'FGSN Main Menu',
+  returnMenuMessage:
+    'How else can we assist you?\n\n' +
+    'Please select an option:\n\n' +
+    '1️⃣ Broadcasting & Media Production\n' +
+    '2️⃣ Media Courses & Master Classes\n' +
+    '3️⃣ General Enquiry\n' +
+    '4️⃣ Talk to Our Team',
+  menuButtonLabel: 'Select Option',
+  menuOptions: [
+    { id: 'MENU_BROADCASTING', title: 'Broadcasting & Prod.', description: 'Live sports broadcasting, event coverage & production' },
+    { id: 'MENU_COURSES', title: 'Media Courses & Classes', description: 'Professional courses & live master classes' },
+    { id: 'MENU_GENERAL', title: 'General Enquiry', description: 'Any other questions or assistance' },
+    { id: 'MENU_HUMAN', title: 'Talk to Our Team', description: 'Connect with a live FGSN representative' },
+  ],
+  broadcastEventHeader: 'FGSN Broadcasting Services',
+  broadcastEventPrompt:
+    'Thank you for your interest in FGSN Broadcasting & Media Production Services!\n\nWhat type of sporting event are you looking to broadcast?',
+  eventTypes: EVENT_TYPES,
+  broadcastDetailsPrompt:
+    'Great! Please share the following details about your event:\n\n' +
+    '• Event or tournament name\n' +
+    '• City and event location\n' +
+    '• Expected event date\n' +
+    '• Number of matches or event days\n' +
+    '• Expected audience size (optional)\n\n' +
+    '(Please reply with these details in one message. Type BACK to change sport, MENU for main menu, or HUMAN to speak with our team.)',
+  broadcastServicesHeader: 'Broadcasting Requirements',
+  broadcastServicesPrompt:
+    'Which broadcasting services are you looking for?\n\n' +
+    '1️⃣ Live sports streaming\n' +
+    '2️⃣ Multi-camera production\n' +
+    '3️⃣ Scoreboard and graphics integration\n' +
+    '4️⃣ Commentary and audio production\n' +
+    '5️⃣ Complete broadcasting solution\n' +
+    '6️⃣ Other requirements\n\n' +
+    'Select an option below, or reply with multiple numbers (e.g. "1, 2, 3").',
+  broadcastServices: BROADCAST_SERVICES,
+  broadcastContactPrompt:
+    'Please share your contact details so our broadcasting team can connect with you:\n\n' +
+    '• Full name\n' +
+    '• Organisation / Academy / Tournament name\n' +
+    '• Designation (optional)\n' +
+    '• Email address\n' +
+    '• Preferred contact number\n\n' +
+    '(Type BACK to change services, MENU for main menu, or HUMAN to speak with our team.)',
+  broadcastConfirmMessage:
+    'Thank you for considering FREEDOM GLOBAL SPORTS NETWORK!\n\n' +
+    'Your broadcasting enquiry has been successfully received.\n\n' +
+    'Our {DEPARTMENT} will review your requirements and contact you shortly to discuss the next steps.\n\n' +
+    'We look forward to working with you!',
+  courseInterestHeader: 'FGSN Learn',
+  courseInterestPrompt:
+    'Welcome to FGSN Learn!\n\nWe offer professional learning opportunities in sports broadcasting and media production.\n\nWhat are you interested in?\n\n1️⃣ Professional Media Courses\n2️⃣ Live Master Classes\n3️⃣ Both Courses & Master Classes',
+  courseInterestButtons: [
+    { id: 'COURSE_OPT_COURSES', title: 'Professional Courses' },
+    { id: 'COURSE_OPT_MASTERCLASS', title: 'Live Master Classes' },
+    { id: 'COURSE_OPT_BOTH', title: 'Both Courses & Class' },
+  ],
+  courseLinksIntro: 'Thank you for your interest in FGSN Learn!\n\nExplore our learning opportunities below:',
+  courseTitle: '🎓 *Professional Media Courses*',
+  courseDescription: 'Explore our professional courses and learn the skills required to build a career in sports broadcasting and media production.',
+  masterClassTitle: '🎥 *FGSN Learn Master Classes*',
+  masterClassDescription: 'Join our expert-led master classes and gain practical insights from industry professionals.',
+  courseLinksFooter: 'You can explore both opportunities and choose the learning experience that suits your interests.',
+  courseAssistanceHeader: 'Registration Assistance',
+  courseAssistancePrompt: 'Would you like any further assistance?',
+  courseAssistOptions: COURSE_ASSIST_OPTIONS,
+  courseCapturePrompt:
+    'Please share your details so our FGSN Learn Team can assist you:\n\n' +
+    '• Full name\n' +
+    '• Email address\n' +
+    '• Current occupation (Student / Working Professional / Other)\n' +
+    '• Area of interest\n' +
+    '• Course or master class preference\n\n' +
+    '(Type BACK to go back, MENU for main menu, or HUMAN to speak with our team.)',
+  courseConfirmMessage:
+    'Thank you for your interest in FGSN Learn!\n\n' +
+    'Your enquiry has been received. Our {DEPARTMENT} will assist you with course information and registration-related queries.\n\n' +
+    'We look forward to having you onboard!',
+  courseAlreadyRegisteredMessage:
+    'Thank you for your interest in FGSN Learn!\n\n' +
+    'Explore our courses and master classes using the links shared above.\n\n' +
+    'For any assistance with registration or course details, our {DEPARTMENT} will be happy to help.',
+  generalEnquiryPrompt:
+    'Thank you for contacting FREEDOM GLOBAL SPORTS NETWORK.\n\n' +
+    'Please briefly describe your query so that our team can assist you.\n\n' +
+    'You may also share your name and email address.\n\n' +
+    'Our support team will review your enquiry and get back to you.',
+  generalConfirmMessage:
+    'Your enquiry has been forwarded to the relevant FGSN team.\n\n' +
+    'Our representative will review your request and contact you as soon as possible.\n\n' +
+    'Thank you for choosing FREEDOM GLOBAL SPORTS NETWORK!',
+  humanSupportMessage:
+    'Certainly! We would be happy to connect you with our team.\n\n' +
+    'Please briefly describe how we can assist you.\n\n' +
+    'Our support team is available Monday to Saturday, 10:00 AM to 6:00 PM.\n\n' +
+    'Your request has been recorded and assigned to our {DEPARTMENT}, and a representative will get back to you as soon as possible.',
+  outsideHoursMessage:
+    'Thank you for contacting FREEDOM GLOBAL SPORTS NETWORK!\n\n' +
+    'Our team is currently outside its support hours.\n\n' +
+    'Our working hours are Monday to Saturday, 10:00 AM to 6:00 PM.\n\n' +
+    'Your enquiry has been recorded and forwarded to our {DEPARTMENT}, and our team will get back to you during the next working hours.\n\n' +
+    'Thank you for your patience!',
+  invalidResponseMessage:
+    "Sorry, we couldn't understand your response.\n\n" +
+    'Please select one of the available options or type MENU to return to the main menu.\n\n' +
+    'You can also type HUMAN if you would like to speak with our team.',
+};
+
 export interface BotConfigView {
   botEnabled: boolean;
   courseUrl: string;
@@ -33,6 +245,7 @@ export interface BotConfigView {
   supportStartTime: string;
   supportEndTime: string;
   supportWorkingDays: number[]; // 1=Mon ... 6=Sat, 0=Sun
+  flowConfig?: Partial<BotFlowConfig> | null;
 }
 
 export const DEFAULT_BOT_CONFIG: BotConfigView = {
@@ -46,7 +259,90 @@ export const DEFAULT_BOT_CONFIG: BotConfigView = {
   supportStartTime: '10:00',
   supportEndTime: '18:00',
   supportWorkingDays: [1, 2, 3, 4, 5, 6],
+  flowConfig: DEFAULT_FLOW_CONFIG,
 };
+
+export function mergeFlowConfig(raw?: Partial<BotFlowConfig> | null): BotFlowConfig {
+  const r = raw || {};
+  const str = (v: unknown, fallback: string) => (typeof v === 'string' && v.trim() ? v : fallback);
+  return {
+    welcomeHeader: str(r.welcomeHeader, DEFAULT_FLOW_CONFIG.welcomeHeader),
+    welcomeMessage: str(r.welcomeMessage, DEFAULT_FLOW_CONFIG.welcomeMessage),
+    returnMenuHeader: str(r.returnMenuHeader, DEFAULT_FLOW_CONFIG.returnMenuHeader),
+    returnMenuMessage: str(r.returnMenuMessage, DEFAULT_FLOW_CONFIG.returnMenuMessage),
+    menuButtonLabel: str(r.menuButtonLabel, DEFAULT_FLOW_CONFIG.menuButtonLabel),
+    menuOptions:
+      Array.isArray(r.menuOptions) && r.menuOptions.length > 0
+        ? r.menuOptions.map((o, i) => ({
+            id: o.id || DEFAULT_FLOW_CONFIG.menuOptions[i]?.id || 'MENU_GENERAL',
+            title: str(o.title, DEFAULT_FLOW_CONFIG.menuOptions[i]?.title || 'Option'),
+            description: str(o.description, DEFAULT_FLOW_CONFIG.menuOptions[i]?.description || ''),
+          }))
+        : DEFAULT_FLOW_CONFIG.menuOptions,
+    broadcastEventHeader: str(r.broadcastEventHeader, DEFAULT_FLOW_CONFIG.broadcastEventHeader),
+    broadcastEventPrompt: str(r.broadcastEventPrompt, DEFAULT_FLOW_CONFIG.broadcastEventPrompt),
+    eventTypes:
+      Array.isArray(r.eventTypes) && r.eventTypes.length > 0
+        ? r.eventTypes
+            .filter(e => e && typeof e.title === 'string' && e.title.trim())
+            .slice(0, 10)
+            .map((e, i) => ({ id: e.id || `EVT_${i + 1}`, title: e.title.trim() }))
+        : DEFAULT_FLOW_CONFIG.eventTypes,
+    broadcastDetailsPrompt: str(r.broadcastDetailsPrompt, DEFAULT_FLOW_CONFIG.broadcastDetailsPrompt),
+    broadcastServicesHeader: str(r.broadcastServicesHeader, DEFAULT_FLOW_CONFIG.broadcastServicesHeader),
+    broadcastServicesPrompt: str(r.broadcastServicesPrompt, DEFAULT_FLOW_CONFIG.broadcastServicesPrompt),
+    broadcastServices:
+      Array.isArray(r.broadcastServices) && r.broadcastServices.length > 0
+        ? r.broadcastServices
+            .filter(s => s && typeof s.title === 'string' && s.title.trim())
+            .slice(0, 10)
+            .map((s, i) => ({
+              id: s.id || `SVC_${i + 1}`,
+              title: s.title.trim(),
+              fullTitle: str(s.fullTitle, s.title.trim()),
+            }))
+        : DEFAULT_FLOW_CONFIG.broadcastServices,
+    broadcastContactPrompt: str(r.broadcastContactPrompt, DEFAULT_FLOW_CONFIG.broadcastContactPrompt),
+    broadcastConfirmMessage: str(r.broadcastConfirmMessage, DEFAULT_FLOW_CONFIG.broadcastConfirmMessage),
+    courseInterestHeader: str(r.courseInterestHeader, DEFAULT_FLOW_CONFIG.courseInterestHeader),
+    courseInterestPrompt: str(r.courseInterestPrompt, DEFAULT_FLOW_CONFIG.courseInterestPrompt),
+    courseInterestButtons:
+      Array.isArray(r.courseInterestButtons) && r.courseInterestButtons.length > 0
+        ? r.courseInterestButtons.slice(0, 3).map((b, i) => ({
+            id: b.id || DEFAULT_FLOW_CONFIG.courseInterestButtons[i]?.id || 'COURSE_OPT_BOTH',
+            title: str(b.title, DEFAULT_FLOW_CONFIG.courseInterestButtons[i]?.title || 'Option'),
+          }))
+        : DEFAULT_FLOW_CONFIG.courseInterestButtons,
+    courseLinksIntro: str(r.courseLinksIntro, DEFAULT_FLOW_CONFIG.courseLinksIntro),
+    courseTitle: str(r.courseTitle, DEFAULT_FLOW_CONFIG.courseTitle),
+    courseDescription: str(r.courseDescription, DEFAULT_FLOW_CONFIG.courseDescription),
+    masterClassTitle: str(r.masterClassTitle, DEFAULT_FLOW_CONFIG.masterClassTitle),
+    masterClassDescription: str(r.masterClassDescription, DEFAULT_FLOW_CONFIG.masterClassDescription),
+    courseLinksFooter: str(r.courseLinksFooter, DEFAULT_FLOW_CONFIG.courseLinksFooter),
+    courseAssistanceHeader: str(r.courseAssistanceHeader, DEFAULT_FLOW_CONFIG.courseAssistanceHeader),
+    courseAssistancePrompt: str(r.courseAssistancePrompt, DEFAULT_FLOW_CONFIG.courseAssistancePrompt),
+    courseAssistOptions:
+      Array.isArray(r.courseAssistOptions) && r.courseAssistOptions.length > 0
+        ? r.courseAssistOptions.map((o, i) => ({
+            id: o.id || DEFAULT_FLOW_CONFIG.courseAssistOptions[i]?.id || 'ASSIST_CHOOSE',
+            title: str(o.title, DEFAULT_FLOW_CONFIG.courseAssistOptions[i]?.title || 'Option'),
+            description: str(o.description, DEFAULT_FLOW_CONFIG.courseAssistOptions[i]?.description || ''),
+          }))
+        : DEFAULT_FLOW_CONFIG.courseAssistOptions,
+    courseCapturePrompt: str(r.courseCapturePrompt, DEFAULT_FLOW_CONFIG.courseCapturePrompt),
+    courseConfirmMessage: str(r.courseConfirmMessage, DEFAULT_FLOW_CONFIG.courseConfirmMessage),
+    courseAlreadyRegisteredMessage: str(r.courseAlreadyRegisteredMessage, DEFAULT_FLOW_CONFIG.courseAlreadyRegisteredMessage),
+    generalEnquiryPrompt: str(r.generalEnquiryPrompt, DEFAULT_FLOW_CONFIG.generalEnquiryPrompt),
+    generalConfirmMessage: str(r.generalConfirmMessage, DEFAULT_FLOW_CONFIG.generalConfirmMessage),
+    humanSupportMessage: str(r.humanSupportMessage, DEFAULT_FLOW_CONFIG.humanSupportMessage),
+    outsideHoursMessage: str(r.outsideHoursMessage, DEFAULT_FLOW_CONFIG.outsideHoursMessage),
+    invalidResponseMessage: str(r.invalidResponseMessage, DEFAULT_FLOW_CONFIG.invalidResponseMessage),
+  };
+}
+
+function applyDeptToken(text: string, dept: string): string {
+  return text.replace(/\{DEPARTMENT\}/gi, dept);
+}
 
 export interface BotSessionData {
   previousState?: BotState;
@@ -122,33 +418,6 @@ export interface InboundExtracted {
 }
 
 export const CONVERSATION_EXPIRY_MS = 24 * 60 * 60 * 1000;
-
-export const EVENT_TYPES: Array<{ id: string; title: string }> = [
-  { id: 'EVT_CRICKET', title: 'Cricket' },
-  { id: 'EVT_FOOTBALL', title: 'Football' },
-  { id: 'EVT_BASKETBALL', title: 'Basketball' },
-  { id: 'EVT_VOLLEYBALL', title: 'Volleyball' },
-  { id: 'EVT_KABADDI', title: 'Kabaddi' },
-  { id: 'EVT_BADMINTON', title: 'Badminton' },
-  { id: 'EVT_OTHER', title: 'Other sporting events' },
-];
-
-export const BROADCAST_SERVICES: Array<{ id: string; title: string; fullTitle: string }> = [
-  { id: 'SVC_STREAMING', title: 'Live sports streaming', fullTitle: 'Live sports streaming' },
-  { id: 'SVC_MULTICAM', title: 'Multi-camera production', fullTitle: 'Multi-camera production' },
-  { id: 'SVC_SCOREBOARD', title: 'Scoreboard & graphics', fullTitle: 'Scoreboard and graphics integration' },
-  { id: 'SVC_COMMENTARY', title: 'Commentary & audio', fullTitle: 'Commentary and audio production' },
-  { id: 'SVC_COMPLETE', title: 'Complete solution', fullTitle: 'Complete broadcasting solution' },
-  { id: 'SVC_OTHER', title: 'Other requirements', fullTitle: 'Other requirements' },
-];
-
-export const COURSE_ASSIST_OPTIONS: Array<{ id: string; title: string; description: string }> = [
-  { id: 'ASSIST_CHOOSE', title: 'Help me choose course', description: 'Help me choose the right course' },
-  { id: 'ASSIST_REG_COURSE', title: 'Register for a course', description: 'I want to register for a course' },
-  { id: 'ASSIST_REG_MC', title: 'Register Master Class', description: 'I want to register for a Master Class' },
-  { id: 'ASSIST_REGISTERED', title: 'Already registered', description: 'I have already registered' },
-  { id: 'ASSIST_HUMAN', title: 'Talk to FGSN Learn', description: 'Talk to the FGSN Learn Team' },
-];
 
 export function extractInboundInput(message: any): InboundExtracted {
   const interactiveId =
@@ -293,107 +562,77 @@ function isBackCommand(input: InboundExtracted): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Outbound Message Builders (Exact FGSN Spec)
+// Outbound Message Builders (Uses live flowConfig with FGSN defaults)
 // ---------------------------------------------------------------------------
 
-export function buildWelcomeMenuMessage(isReturn = false): OutboundBotMessage {
-  const bodyText = isReturn
-    ? `How else can we assist you?\n\nPlease select an option:\n\n1️⃣ Broadcasting & Media Production\n2️⃣ Media Courses & Master Classes\n3️⃣ General Enquiry\n4️⃣ Talk to Our Team`
-    : `Hello! Welcome to FREEDOM GLOBAL SPORTS NETWORK (FGSN).\n\nThank you for reaching out to us.\n\nWe are here to assist you with sports broadcasting, media production, professional media courses and master classes.\n\nPlease select an option below:\n\n1️⃣ Broadcasting & Media Production\n2️⃣ Media Courses & Master Classes\n3️⃣ General Enquiry\n4️⃣ Talk to Our Team`;
-
+export function buildWelcomeMenuMessage(isReturn = false, config?: BotConfigView): OutboundBotMessage {
+  const flow = mergeFlowConfig(config?.flowConfig);
   return {
     kind: 'list',
-    headerText: isReturn ? 'FGSN Main Menu' : 'FREEDOM GLOBAL SPORTS NETWORK',
-    bodyText,
+    headerText: isReturn ? flow.returnMenuHeader : flow.welcomeHeader,
+    bodyText: isReturn ? flow.returnMenuMessage : flow.welcomeMessage,
     footerText: 'Reply with an option or type MENU / HUMAN anytime',
-    buttonLabel: 'Select Option',
+    buttonLabel: flow.menuButtonLabel,
     sectionTitle: 'How can we help?',
-    rows: [
-      { id: 'MENU_BROADCASTING', title: 'Broadcasting & Prod.', description: 'Live sports broadcasting, event coverage & production' },
-      { id: 'MENU_COURSES', title: 'Media Courses & Classes', description: 'Professional courses & live master classes' },
-      { id: 'MENU_GENERAL', title: 'General Enquiry', description: 'Any other questions or assistance' },
-      { id: 'MENU_HUMAN', title: 'Talk to Our Team', description: 'Connect with a live FGSN representative' },
-    ],
+    rows: flow.menuOptions.map(o => ({ id: o.id, title: o.title, description: o.description })),
   };
 }
 
-export function buildBroadcastEventTypeMessage(): OutboundBotMessage {
+export function buildBroadcastEventTypeMessage(config?: BotConfigView): OutboundBotMessage {
+  const flow = mergeFlowConfig(config?.flowConfig);
   return {
     kind: 'list',
-    headerText: 'FGSN Broadcasting Services',
-    bodyText:
-      'Thank you for your interest in FGSN Broadcasting & Media Production Services!\n\nWhat type of sporting event are you looking to broadcast?',
+    headerText: flow.broadcastEventHeader,
+    bodyText: flow.broadcastEventPrompt,
     footerText: 'Type BACK, MENU, or HUMAN anytime',
     buttonLabel: 'Select Event Type',
     sectionTitle: 'Sporting Events',
-    rows: EVENT_TYPES.map(e => ({ id: e.id, title: e.title })),
+    rows: flow.eventTypes.map(e => ({ id: e.id, title: e.title })),
   };
 }
 
-export function buildBroadcastEventDetailsMessage(): OutboundBotMessage {
+export function buildBroadcastEventDetailsMessage(config?: BotConfigView): OutboundBotMessage {
+  const flow = mergeFlowConfig(config?.flowConfig);
   return {
     kind: 'text',
-    text:
-      'Great! Please share the following details about your event:\n\n' +
-      '• Event or tournament name\n' +
-      '• City and event location\n' +
-      '• Expected event date\n' +
-      '• Number of matches or event days\n' +
-      '• Expected audience size (optional)\n\n' +
-      '(Please reply with these details in one message. Type BACK to change sport, MENU for main menu, or HUMAN to speak with our team.)',
+    text: flow.broadcastDetailsPrompt,
   };
 }
 
-export function buildBroadcastServicesMessage(): OutboundBotMessage {
+export function buildBroadcastServicesMessage(config?: BotConfigView): OutboundBotMessage {
+  const flow = mergeFlowConfig(config?.flowConfig);
   return {
     kind: 'list',
-    headerText: 'Broadcasting Requirements',
-    bodyText:
-      'Which broadcasting services are you looking for?\n\n' +
-      '1️⃣ Live sports streaming\n' +
-      '2️⃣ Multi-camera production\n' +
-      '3️⃣ Scoreboard and graphics integration\n' +
-      '4️⃣ Commentary and audio production\n' +
-      '5️⃣ Complete broadcasting solution\n' +
-      '6️⃣ Other requirements\n\n' +
-      'Select an option below, or reply with multiple numbers (e.g. "1, 2, 3").',
+    headerText: flow.broadcastServicesHeader,
+    bodyText: flow.broadcastServicesPrompt,
     footerText: 'Type BACK, MENU, or HUMAN anytime',
     buttonLabel: 'Select Service',
     sectionTitle: 'Production Services',
-    rows: BROADCAST_SERVICES.map(s => ({ id: s.id, title: s.title, description: s.fullTitle })),
+    rows: flow.broadcastServices.map(s => ({ id: s.id, title: s.title, description: s.fullTitle })),
   };
 }
 
-export function buildBroadcastContactMessage(): OutboundBotMessage {
+export function buildBroadcastContactMessage(config?: BotConfigView): OutboundBotMessage {
+  const flow = mergeFlowConfig(config?.flowConfig);
   return {
     kind: 'text',
-    text:
-      'Please share your contact details so our broadcasting team can connect with you:\n\n' +
-      '• Full name\n' +
-      '• Organisation / Academy / Tournament name\n' +
-      '• Designation (optional)\n' +
-      '• Email address\n' +
-      '• Preferred contact number\n\n' +
-      '(Type BACK to change services, MENU for main menu, or HUMAN to speak with our team.)',
+    text: flow.broadcastContactPrompt,
   };
 }
 
-export function buildCourseInterestMessage(): OutboundBotMessage {
+export function buildCourseInterestMessage(config?: BotConfigView): OutboundBotMessage {
+  const flow = mergeFlowConfig(config?.flowConfig);
   return {
     kind: 'buttons',
-    headerText: 'FGSN Learn',
-    bodyText:
-      'Welcome to FGSN Learn!\n\nWe offer professional learning opportunities in sports broadcasting and media production.\n\nWhat are you interested in?\n\n1️⃣ Professional Media Courses\n2️⃣ Live Master Classes\n3️⃣ Both Courses & Master Classes',
+    headerText: flow.courseInterestHeader,
+    bodyText: flow.courseInterestPrompt,
     footerText: 'Type MENU or HUMAN anytime',
-    buttons: [
-      { id: 'COURSE_OPT_COURSES', title: 'Professional Courses' },
-      { id: 'COURSE_OPT_MASTERCLASS', title: 'Live Master Classes' },
-      { id: 'COURSE_OPT_BOTH', title: 'Both Courses & Class' },
-    ],
+    buttons: flow.courseInterestButtons.map(b => ({ id: b.id, title: b.title })),
   };
 }
 
 export function buildCourseLinksMessage(config: BotConfigView): OutboundBotMessage {
+  const flow = mergeFlowConfig(config?.flowConfig);
   const courseLink = config.courseUrl?.trim()
     ? config.courseUrl.trim()
     : 'Link coming soon — our FGSN Learn team will share the official course link shortly.';
@@ -405,52 +644,43 @@ export function buildCourseLinksMessage(config: BotConfigView): OutboundBotMessa
     kind: 'text',
     previewUrl: Boolean(config.courseUrl?.trim() || config.masterClassUrl?.trim()),
     text:
-      'Thank you for your interest in FGSN Learn!\n\n' +
-      'Explore our learning opportunities below:\n\n' +
-      '🎓 *Professional Media Courses*\n' +
-      'Explore our professional courses and learn the skills required to build a career in sports broadcasting and media production.\n' +
+      `${flow.courseLinksIntro}\n\n` +
+      `${flow.courseTitle}\n` +
+      `${flow.courseDescription}\n` +
       `${courseLink}\n\n` +
-      '🎥 *FGSN Learn Master Classes*\n' +
-      'Join our expert-led master classes and gain practical insights from industry professionals.\n' +
+      `${flow.masterClassTitle}\n` +
+      `${flow.masterClassDescription}\n` +
       `${masterClassLink}\n\n` +
-      'You can explore both opportunities and choose the learning experience that suits your interests.',
+      `${flow.courseLinksFooter}`,
   };
 }
 
-export function buildCourseAssistanceMessage(): OutboundBotMessage {
+export function buildCourseAssistanceMessage(config?: BotConfigView): OutboundBotMessage {
+  const flow = mergeFlowConfig(config?.flowConfig);
   return {
     kind: 'list',
-    headerText: 'Registration Assistance',
-    bodyText: 'Would you like any further assistance?',
+    headerText: flow.courseAssistanceHeader,
+    bodyText: flow.courseAssistancePrompt,
     footerText: 'Type BACK, MENU, or HUMAN anytime',
     buttonLabel: 'Select Assistance',
     sectionTitle: 'FGSN Learn Support',
-    rows: COURSE_ASSIST_OPTIONS,
+    rows: flow.courseAssistOptions.map(o => ({ id: o.id, title: o.title, description: o.description })),
   };
 }
 
-export function buildCourseLeadCaptureMessage(): OutboundBotMessage {
+export function buildCourseLeadCaptureMessage(config?: BotConfigView): OutboundBotMessage {
+  const flow = mergeFlowConfig(config?.flowConfig);
   return {
     kind: 'text',
-    text:
-      'Please share your details so our FGSN Learn Team can assist you:\n\n' +
-      '• Full name\n' +
-      '• Email address\n' +
-      '• Current occupation (Student / Working Professional / Other)\n' +
-      '• Area of interest\n' +
-      '• Course or master class preference\n\n' +
-      '(Type BACK to go back, MENU for main menu, or HUMAN to speak with our team.)',
+    text: flow.courseCapturePrompt,
   };
 }
 
-export function buildGeneralEnquiryMessage(): OutboundBotMessage {
+export function buildGeneralEnquiryMessage(config?: BotConfigView): OutboundBotMessage {
+  const flow = mergeFlowConfig(config?.flowConfig);
   return {
     kind: 'text',
-    text:
-      'Thank you for contacting FREEDOM GLOBAL SPORTS NETWORK.\n\n' +
-      'Please briefly describe your query so that our team can assist you.\n\n' +
-      'You may also share your name and email address.\n\n' +
-      'Our support team will review your enquiry and get back to you.',
+    text: flow.generalEnquiryPrompt,
   };
 }
 
@@ -466,39 +696,30 @@ export function buildCompletedButtonsMessage(bodyText: string, headerText?: stri
   };
 }
 
-export function buildInvalidResponseMessage(): OutboundBotMessage {
+export function buildInvalidResponseMessage(config?: BotConfigView): OutboundBotMessage {
+  const flow = mergeFlowConfig(config?.flowConfig);
   return {
     kind: 'text',
-    text:
-      "Sorry, we couldn't understand your response.\n\n" +
-      'Please select one of the available options or type MENU to return to the main menu.\n\n' +
-      'You can also type HUMAN if you would like to speak with our team.',
+    text: flow.invalidResponseMessage,
   };
 }
 
-export function buildOutsideHoursMessage(department: string): OutboundBotMessage {
+export function buildOutsideHoursMessage(department: string, config?: BotConfigView): OutboundBotMessage {
+  const flow = mergeFlowConfig(config?.flowConfig);
   return {
     kind: 'text',
-    text:
-      'Thank you for contacting FREEDOM GLOBAL SPORTS NETWORK!\n\n' +
-      'Our team is currently outside its support hours.\n\n' +
-      'Our working hours are Monday to Saturday, 10:00 AM to 6:00 PM.\n\n' +
-      `Your enquiry has been recorded and forwarded to our ${department}, and our team will get back to you during the next working hours.\n\n` +
-      'Thank you for your patience!',
+    text: applyDeptToken(flow.outsideHoursMessage, department),
   };
 }
 
-export function buildHumanSupportMessage(department: string, inHours: boolean): OutboundBotMessage {
+export function buildHumanSupportMessage(department: string, inHours: boolean, config?: BotConfigView): OutboundBotMessage {
   if (!inHours) {
-    return buildOutsideHoursMessage(department);
+    return buildOutsideHoursMessage(department, config);
   }
+  const flow = mergeFlowConfig(config?.flowConfig);
   return {
     kind: 'text',
-    text:
-      'Certainly! We would be happy to connect you with our team.\n\n' +
-      'Please briefly describe how we can assist you.\n\n' +
-      'Our support team is available Monday to Saturday, 10:00 AM to 6:00 PM.\n\n' +
-      `Your request has been recorded and assigned to our ${department}, and a representative will get back to you as soon as possible.`,
+    text: applyDeptToken(flow.humanSupportMessage, department),
   };
 }
 
@@ -530,7 +751,6 @@ export function parseEventDetails(raw: string): Partial<BotSessionData> {
   out.eventDays = findLabeled([/^(?:days|matches|duration|number of matches|number of days)\s*[:\-]\s*(.+)$/i]);
   out.audienceSize = findLabeled([/^(?:audience|expected audience|viewers|crowd)\s*[:\-]\s*(.+)$/i]);
 
-  // Positional fallback if user sent simple lines without labels
   const unlabeled = lines.filter(l => !/^[a-z\s/]{2,30}[:\-]/i.test(l));
   if (!out.eventName && unlabeled[0]) out.eventName = unlabeled[0];
   if (!out.location && unlabeled[1]) out.location = unlabeled[1];
@@ -544,9 +764,12 @@ export function parseEventDetails(raw: string): Partial<BotSessionData> {
   return out;
 }
 
-export function parseServicesSelection(input: InboundExtracted): string[] | null {
+export function parseServicesSelection(input: InboundExtracted, config?: BotConfigView): string[] | null {
+  const flow = mergeFlowConfig(config?.flowConfig);
+  const servicesList = flow.broadcastServices;
+
   if (input.interactiveId) {
-    const found = BROADCAST_SERVICES.find(s => s.id === input.interactiveId);
+    const found = servicesList.find(s => s.id === input.interactiveId);
     if (found) return [found.fullTitle];
   }
   const norm = normalizeText(input.text);
@@ -557,22 +780,28 @@ export function parseServicesSelection(input: InboundExtracted): string[] | null
     if (!picked.includes(val)) picked.push(val);
   };
 
-  // Match numbers 1..6 (e.g. "1, 2, 3" or "1 and 3")
   const tokens = norm.split(/[\s,;&+/]+/);
   for (const tok of tokens) {
-    if (/^[1-6]$/.test(tok)) {
+    if (/^\d+$/.test(tok)) {
       const idx = Number(tok) - 1;
-      if (BROADCAST_SERVICES[idx]) add(BROADCAST_SERVICES[idx].fullTitle);
+      if (servicesList[idx]) add(servicesList[idx].fullTitle);
     }
   }
 
-  // Match keywords
-  if (norm.includes('stream')) add(BROADCAST_SERVICES[0].fullTitle);
-  if (norm.includes('multi') || norm.includes('camera')) add(BROADCAST_SERVICES[1].fullTitle);
-  if (norm.includes('score') || norm.includes('graphic')) add(BROADCAST_SERVICES[2].fullTitle);
-  if (norm.includes('commentary') || norm.includes('audio')) add(BROADCAST_SERVICES[3].fullTitle);
-  if (norm.includes('complete') || norm.includes('full') || norm.includes('all')) add(BROADCAST_SERVICES[4].fullTitle);
-  if (norm.includes('other')) add(BROADCAST_SERVICES[5].fullTitle);
+  for (const svc of servicesList) {
+    if (norm === normalizeText(svc.title) || norm === normalizeText(svc.fullTitle) || norm.includes(normalizeText(svc.title))) {
+      add(svc.fullTitle);
+    }
+  }
+
+  if (picked.length === 0) {
+    if (norm.includes('stream') && servicesList[0]) add(servicesList[0].fullTitle);
+    if ((norm.includes('multi') || norm.includes('camera')) && servicesList[1]) add(servicesList[1].fullTitle);
+    if ((norm.includes('score') || norm.includes('graphic')) && servicesList[2]) add(servicesList[2].fullTitle);
+    if ((norm.includes('commentary') || norm.includes('audio')) && servicesList[3]) add(servicesList[3].fullTitle);
+    if ((norm.includes('complete') || norm.includes('full') || norm.includes('all')) && servicesList[4]) add(servicesList[4].fullTitle);
+    if (norm.includes('other') && servicesList[5]) add(servicesList[5].fullTitle);
+  }
 
   return picked.length > 0 ? picked : null;
 }
@@ -637,35 +866,44 @@ function promptForState(state: BotState, config: BotConfigView): OutboundBotMess
     case 'MAIN_MENU':
     case 'IDLE':
     case 'COMPLETED':
-      return [buildWelcomeMenuMessage(false)];
+      return [buildWelcomeMenuMessage(false, config)];
     case 'BROADCAST_EVENT_TYPE':
-      return [buildBroadcastEventTypeMessage()];
+      return [buildBroadcastEventTypeMessage(config)];
     case 'BROADCAST_EVENT_DETAILS':
-      return [buildBroadcastEventDetailsMessage()];
+      return [buildBroadcastEventDetailsMessage(config)];
     case 'BROADCAST_SERVICES':
-      return [buildBroadcastServicesMessage()];
+      return [buildBroadcastServicesMessage(config)];
     case 'BROADCAST_CONTACT':
-      return [buildBroadcastContactMessage()];
+      return [buildBroadcastContactMessage(config)];
     case 'COURSE_INTEREST':
-      return [buildCourseInterestMessage()];
+      return [buildCourseInterestMessage(config)];
     case 'COURSE_ASSISTANCE':
-      return [buildCourseAssistanceMessage()];
+      return [buildCourseAssistanceMessage(config)];
     case 'COURSE_LEAD_CAPTURE':
-      return [buildCourseLeadCaptureMessage()];
+      return [buildCourseLeadCaptureMessage(config)];
     case 'GENERAL_ENQUIRY':
-      return [buildGeneralEnquiryMessage()];
+      return [buildGeneralEnquiryMessage(config)];
     default:
-      return [buildWelcomeMenuMessage(true)];
+      return [buildWelcomeMenuMessage(true, config)];
   }
 }
 
-function matchMainMenu(input: InboundExtracted): 'BROADCASTING' | 'COURSES' | 'GENERAL' | 'HUMAN' | null {
+function matchMainMenu(input: InboundExtracted, config?: BotConfigView): 'BROADCASTING' | 'COURSES' | 'GENERAL' | 'HUMAN' | null {
   if (input.interactiveId === 'MENU_BROADCASTING') return 'BROADCASTING';
   if (input.interactiveId === 'MENU_COURSES') return 'COURSES';
   if (input.interactiveId === 'MENU_GENERAL') return 'GENERAL';
   if (input.interactiveId === 'MENU_HUMAN') return 'HUMAN';
 
+  const flow = mergeFlowConfig(config?.flowConfig);
   const n = normalizeText(input.text);
+  for (const opt of flow.menuOptions) {
+    if (n === normalizeText(opt.title)) {
+      if (opt.id === 'MENU_BROADCASTING') return 'BROADCASTING';
+      if (opt.id === 'MENU_COURSES') return 'COURSES';
+      if (opt.id === 'MENU_GENERAL') return 'GENERAL';
+      if (opt.id === 'MENU_HUMAN') return 'HUMAN';
+    }
+  }
   if (n === '1' || n.includes('broadcast') || n.includes('production') || n.includes('streaming')) return 'BROADCASTING';
   if (n === '2' || n.includes('course') || n.includes('master class') || n.includes('masterclass') || n.includes('learn')) return 'COURSES';
   if (n === '3' || n.includes('general') || n.includes('other query')) return 'GENERAL';
@@ -673,16 +911,19 @@ function matchMainMenu(input: InboundExtracted): 'BROADCASTING' | 'COURSES' | 'G
   return null;
 }
 
-function matchEventType(input: InboundExtracted): string | null {
+function matchEventType(input: InboundExtracted, config?: BotConfigView): string | null {
+  const flow = mergeFlowConfig(config?.flowConfig);
+  const list = flow.eventTypes;
   if (input.interactiveId) {
-    const found = EVENT_TYPES.find(e => e.id === input.interactiveId);
+    const found = list.find(e => e.id === input.interactiveId);
     if (found) return found.title;
   }
   const n = normalizeText(input.text);
-  if (/^[1-7]$/.test(n)) {
-    return EVENT_TYPES[Number(n) - 1]?.title || null;
+  if (/^\d+$/.test(n)) {
+    const idx = Number(n) - 1;
+    if (list[idx]) return list[idx].title;
   }
-  for (const e of EVENT_TYPES) {
+  for (const e of list) {
     if (n === normalizeText(e.title) || n.includes(normalizeText(e.title.split(' ')[0]))) {
       return e.title;
     }
@@ -690,29 +931,43 @@ function matchEventType(input: InboundExtracted): string | null {
   return null;
 }
 
-function matchCourseInterest(input: InboundExtracted): string | null {
-  if (input.interactiveId === 'COURSE_OPT_COURSES') return 'Professional Media Courses';
-  if (input.interactiveId === 'COURSE_OPT_MASTERCLASS') return 'Live Master Classes';
-  if (input.interactiveId === 'COURSE_OPT_BOTH') return 'Both Courses & Master Classes';
-
+function matchCourseInterest(input: InboundExtracted, config?: BotConfigView): string | null {
+  const flow = mergeFlowConfig(config?.flowConfig);
+  const btns = flow.courseInterestButtons;
+  if (input.interactiveId) {
+    const found = btns.find(b => b.id === input.interactiveId);
+    if (found) return found.title;
+  }
   const n = normalizeText(input.text);
+  for (const b of btns) {
+    if (n === normalizeText(b.title)) return b.title;
+  }
   if (n === '1' || (n.includes('course') && !n.includes('both') && !n.includes('master'))) return 'Professional Media Courses';
   if (n === '2' || (n.includes('master') && !n.includes('both') && !n.includes('professional'))) return 'Live Master Classes';
   if (n === '3' || n.includes('both')) return 'Both Courses & Master Classes';
   return null;
 }
 
-function matchCourseAssistance(input: InboundExtracted): string | null {
+function matchCourseAssistance(input: InboundExtracted, config?: BotConfigView): string | null {
+  const flow = mergeFlowConfig(config?.flowConfig);
+  const opts = flow.courseAssistOptions;
   if (input.interactiveId) {
-    const opt = COURSE_ASSIST_OPTIONS.find(o => o.id === input.interactiveId);
+    const opt = opts.find(o => o.id === input.interactiveId);
     if (opt) return opt.id;
   }
   const n = normalizeText(input.text);
-  if (n === '1' || n.includes('choose')) return 'ASSIST_CHOOSE';
-  if (n === '2' || (n.includes('register') && n.includes('course') && !n.includes('already'))) return 'ASSIST_REG_COURSE';
-  if (n === '3' || (n.includes('register') && n.includes('master'))) return 'ASSIST_REG_MC';
-  if (n === '4' || n.includes('already')) return 'ASSIST_REGISTERED';
-  if (n === '5' || n.includes('team') || n.includes('talk') || n.includes('human')) return 'ASSIST_HUMAN';
+  if (/^\d+$/.test(n)) {
+    const idx = Number(n) - 1;
+    if (opts[idx]) return opts[idx].id;
+  }
+  for (const opt of opts) {
+    if (n === normalizeText(opt.title) || n === normalizeText(opt.description)) return opt.id;
+  }
+  if (n.includes('choose')) return 'ASSIST_CHOOSE';
+  if (n.includes('register') && n.includes('course') && !n.includes('already')) return 'ASSIST_REG_COURSE';
+  if (n.includes('register') && n.includes('master')) return 'ASSIST_REG_MC';
+  if (n.includes('already')) return 'ASSIST_REGISTERED';
+  if (n.includes('team') || n.includes('talk') || n.includes('human')) return 'ASSIST_HUMAN';
   return null;
 }
 
@@ -732,9 +987,8 @@ export function stepConversation(args: {
   const data: BotSessionData = { ...(args.currentData || {}) };
   const state: BotState = args.currentState || 'IDLE';
   const category: EnquiryCategoryValue | null = args.currentCategory ?? null;
+  const flow = mergeFlowConfig(args.config.flowConfig);
 
-  // If automation is globally disabled or bot is paused for human handover, do NOT send auto-replies.
-  // If we're waiting on a handover description, record the message silently onto the lead.
   if (!args.config.botEnabled || args.botPaused) {
     const shouldCaptureNote = args.botPaused && state === 'HUMAN_SUPPORT' && args.inbound.text;
     const dept = departmentForCategory(category, args.config);
@@ -762,7 +1016,6 @@ export function stepConversation(args: {
     };
   }
 
-  // Long-gap expiry check: if mid-flow and >24 hours since last customer message, offer Resume vs New Enquiry
   const midFlow =
     state !== 'IDLE' &&
     state !== 'MAIN_MENU' &&
@@ -797,7 +1050,6 @@ export function stepConversation(args: {
     };
   }
 
-  // Handle EXPIRED_OFFER response
   if (state === 'EXPIRED_OFFER') {
     const n = normalizeText(args.inbound.text);
     if (args.inbound.interactiveId === 'EXP_RESUME' || n.includes('continue') || n.includes('resume')) {
@@ -817,13 +1069,12 @@ export function stepConversation(args: {
         nextState: 'MAIN_MENU',
         nextCategory: null,
         nextData: {},
-        outboundMessages: [buildWelcomeMenuMessage(true)],
+        outboundMessages: [buildWelcomeMenuMessage(true, args.config)],
         eventLabel: 'SESSION_RESTARTED',
       };
     }
   }
 
-  // Global HUMAN command at ANY stage (retains enquiry category if one was already picked)
   if (isHumanCommand(args.inbound)) {
     const resolvedCategory: EnquiryCategoryValue = category || 'GENERAL';
     const dept = departmentForCategory(resolvedCategory, args.config);
@@ -836,7 +1087,7 @@ export function stepConversation(args: {
       humanHandover: true,
       handoverDepartment: dept,
       contactTagsToAdd: ['Human Support Required', dept],
-      outboundMessages: [buildHumanSupportMessage(dept, inHours)],
+      outboundMessages: [buildHumanSupportMessage(dept, inHours, args.config)],
       upsertLead: {
         category: resolvedCategory,
         department: dept,
@@ -852,7 +1103,6 @@ export function stepConversation(args: {
     };
   }
 
-  // Global MENU command at any active stage
   if (isMenuCommand(args.inbound)) {
     return {
       nextState: 'MAIN_MENU',
@@ -861,12 +1111,11 @@ export function stepConversation(args: {
       botPaused: false,
       humanHandover: false,
       handoverDepartment: null,
-      outboundMessages: [buildWelcomeMenuMessage(state !== 'IDLE')],
+      outboundMessages: [buildWelcomeMenuMessage(state !== 'IDLE', args.config)],
       eventLabel: 'RETURN_TO_MENU',
     };
   }
 
-  // Global BACK command
   if (isBackCommand(args.inbound)) {
     const backMap: Partial<Record<BotState, BotState>> = {
       BROADCAST_EVENT_TYPE: 'MAIN_MENU',
@@ -884,12 +1133,11 @@ export function stepConversation(args: {
       nextCategory: target === 'MAIN_MENU' ? null : category,
       nextData: target === 'MAIN_MENU' ? {} : data,
       outboundMessages:
-        target === 'MAIN_MENU' ? [buildWelcomeMenuMessage(true)] : promptForState(target, args.config),
+        target === 'MAIN_MENU' ? [buildWelcomeMenuMessage(true, args.config)] : promptForState(target, args.config),
       eventLabel: `BACK_TO_${target}`,
     };
   }
 
-  // IDLE or COMPLETED -> Any incoming message greets & presents Main Menu (unless they tapped a main menu item directly)
   if (state === 'IDLE' || state === 'COMPLETED') {
     const isFresh = state === 'IDLE';
     return {
@@ -899,21 +1147,20 @@ export function stepConversation(args: {
       botPaused: false,
       humanHandover: false,
       handoverDepartment: null,
-      outboundMessages: [buildWelcomeMenuMessage(!isFresh && !!args.lastCustomerMsgAt)],
+      outboundMessages: [buildWelcomeMenuMessage(!isFresh && !!args.lastCustomerMsgAt, args.config)],
       eventLabel: isFresh ? 'WELCOME_SENT' : 'NEW_CONVERSATION_MENU',
     };
   }
 
-  // MAIN_MENU selection
   if (state === 'MAIN_MENU') {
-    const choice = matchMainMenu(args.inbound);
+    const choice = matchMainMenu(args.inbound, args.config);
     if (choice === 'BROADCASTING') {
       return {
         nextState: 'BROADCAST_EVENT_TYPE',
         nextCategory: 'BROADCASTING',
         nextData: {},
         contactTagsToAdd: ['Broadcasting Enquiry'],
-        outboundMessages: [buildBroadcastEventTypeMessage()],
+        outboundMessages: [buildBroadcastEventTypeMessage(args.config)],
         eventLabel: 'MENU_BROADCASTING',
       };
     }
@@ -923,7 +1170,7 @@ export function stepConversation(args: {
         nextCategory: 'COURSES',
         nextData: {},
         contactTagsToAdd: ['FGSN Learn Enquiry'],
-        outboundMessages: [buildCourseInterestMessage()],
+        outboundMessages: [buildCourseInterestMessage(args.config)],
         eventLabel: 'MENU_COURSES',
       };
     }
@@ -933,7 +1180,7 @@ export function stepConversation(args: {
         nextCategory: 'GENERAL',
         nextData: {},
         contactTagsToAdd: ['General Enquiry'],
-        outboundMessages: [buildGeneralEnquiryMessage()],
+        outboundMessages: [buildGeneralEnquiryMessage(args.config)],
         eventLabel: 'MENU_GENERAL',
       };
     }
@@ -948,7 +1195,7 @@ export function stepConversation(args: {
         humanHandover: true,
         handoverDepartment: dept,
         contactTagsToAdd: ['Human Support Required', dept],
-        outboundMessages: [buildHumanSupportMessage(dept, inHours)],
+        outboundMessages: [buildHumanSupportMessage(dept, inHours, args.config)],
         upsertLead: {
           category: 'GENERAL',
           department: dept,
@@ -960,27 +1207,23 @@ export function stepConversation(args: {
       };
     }
 
-    // Invalid option at main menu
     return {
       nextState: 'MAIN_MENU',
       nextCategory: null,
       nextData: data,
-      outboundMessages: [buildInvalidResponseMessage(), buildWelcomeMenuMessage(true)],
+      outboundMessages: [buildInvalidResponseMessage(args.config), buildWelcomeMenuMessage(true, args.config)],
       eventLabel: 'INVALID_MAIN_MENU',
     };
   }
 
-  // -------------------------------------------------------------------------
-  // Flow 1: Broadcasting & Media Production
-  // -------------------------------------------------------------------------
   if (state === 'BROADCAST_EVENT_TYPE') {
-    const eventType = matchEventType(args.inbound);
+    const eventType = matchEventType(args.inbound, args.config);
     if (!eventType) {
       return {
         nextState: 'BROADCAST_EVENT_TYPE',
         nextCategory: 'BROADCASTING',
         nextData: data,
-        outboundMessages: [buildInvalidResponseMessage(), buildBroadcastEventTypeMessage()],
+        outboundMessages: [buildInvalidResponseMessage(args.config), buildBroadcastEventTypeMessage(args.config)],
         eventLabel: 'INVALID_EVENT_TYPE',
       };
     }
@@ -989,7 +1232,7 @@ export function stepConversation(args: {
       nextCategory: 'BROADCASTING',
       nextData: { ...data, eventType },
       contactTagsToAdd: ['Broadcasting Enquiry', eventType],
-      outboundMessages: [buildBroadcastEventDetailsMessage()],
+      outboundMessages: [buildBroadcastEventDetailsMessage(args.config)],
       eventLabel: 'BROADCAST_EVENT_SELECTED',
     };
   }
@@ -1015,19 +1258,19 @@ export function stepConversation(args: {
       nextState: 'BROADCAST_SERVICES',
       nextCategory: 'BROADCASTING',
       nextData: { ...data, ...parsed },
-      outboundMessages: [buildBroadcastServicesMessage()],
+      outboundMessages: [buildBroadcastServicesMessage(args.config)],
       eventLabel: 'BROADCAST_DETAILS_CAPTURED',
     };
   }
 
   if (state === 'BROADCAST_SERVICES') {
-    const services = parseServicesSelection(args.inbound);
+    const services = parseServicesSelection(args.inbound, args.config);
     if (!services) {
       return {
         nextState: 'BROADCAST_SERVICES',
         nextCategory: 'BROADCASTING',
         nextData: data,
-        outboundMessages: [buildInvalidResponseMessage(), buildBroadcastServicesMessage()],
+        outboundMessages: [buildInvalidResponseMessage(args.config), buildBroadcastServicesMessage(args.config)],
         eventLabel: 'INVALID_BROADCAST_SERVICES',
       };
     }
@@ -1035,7 +1278,7 @@ export function stepConversation(args: {
       nextState: 'BROADCAST_CONTACT',
       nextCategory: 'BROADCASTING',
       nextData: { ...data, servicesRequired: services },
-      outboundMessages: [buildBroadcastContactMessage()],
+      outboundMessages: [buildBroadcastContactMessage(args.config)],
       eventLabel: 'BROADCAST_SERVICES_CAPTURED',
     };
   }
@@ -1062,10 +1305,7 @@ export function stepConversation(args: {
     const inHours = isWithinSupportHours(args.config, now);
 
     const confirmText = inHours
-      ? 'Thank you for considering FREEDOM GLOBAL SPORTS NETWORK!\n\n' +
-        'Your broadcasting enquiry has been successfully received.\n\n' +
-        `Our ${dept} will review your requirements and contact you shortly to discuss the next steps.\n\n` +
-        'We look forward to working with you!'
+      ? applyDeptToken(flow.broadcastConfirmMessage, dept)
       : 'Thank you for considering FREEDOM GLOBAL SPORTS NETWORK!\n\n' +
         'Your broadcasting enquiry has been successfully received.\n\n' +
         `Our ${dept} is currently outside support hours (Monday to Saturday, 10:00 AM to 6:00 PM) and will contact you during the next working hours.\n\n` +
@@ -1089,17 +1329,14 @@ export function stepConversation(args: {
     };
   }
 
-  // -------------------------------------------------------------------------
-  // Flow 2: Media Courses & Master Classes (FGSN Learn)
-  // -------------------------------------------------------------------------
   if (state === 'COURSE_INTEREST') {
-    const interest = matchCourseInterest(args.inbound);
+    const interest = matchCourseInterest(args.inbound, args.config);
     if (!interest) {
       return {
         nextState: 'COURSE_INTEREST',
         nextCategory: 'COURSES',
         nextData: data,
-        outboundMessages: [buildInvalidResponseMessage(), buildCourseInterestMessage()],
+        outboundMessages: [buildInvalidResponseMessage(args.config), buildCourseInterestMessage(args.config)],
         eventLabel: 'INVALID_COURSE_INTEREST',
       };
     }
@@ -1107,13 +1344,12 @@ export function stepConversation(args: {
     const updatedData: BotSessionData = { ...data, courseInterest: interest };
     const dept = departmentForCategory('COURSES', args.config);
 
-    // Regardless of which option is selected, share BOTH links immediately, then ask follow-up assistance
     return {
       nextState: 'COURSE_ASSISTANCE',
       nextCategory: 'COURSES',
       nextData: updatedData,
       contactTagsToAdd: ['FGSN Learn Lead', interest],
-      outboundMessages: [buildCourseLinksMessage(args.config), buildCourseAssistanceMessage()],
+      outboundMessages: [buildCourseLinksMessage(args.config), buildCourseAssistanceMessage(args.config)],
       upsertLead: {
         category: 'COURSES',
         department: dept,
@@ -1129,18 +1365,18 @@ export function stepConversation(args: {
   }
 
   if (state === 'COURSE_ASSISTANCE') {
-    const assistId = matchCourseAssistance(args.inbound);
+    const assistId = matchCourseAssistance(args.inbound, args.config);
     if (!assistId) {
       return {
         nextState: 'COURSE_ASSISTANCE',
         nextCategory: 'COURSES',
         nextData: data,
-        outboundMessages: [buildInvalidResponseMessage(), buildCourseAssistanceMessage()],
+        outboundMessages: [buildInvalidResponseMessage(args.config), buildCourseAssistanceMessage(args.config)],
         eventLabel: 'INVALID_COURSE_ASSISTANCE',
       };
     }
 
-    const opt = COURSE_ASSIST_OPTIONS.find(o => o.id === assistId)!;
+    const opt = flow.courseAssistOptions.find(o => o.id === assistId) || flow.courseAssistOptions[0];
     const dept = departmentForCategory('COURSES', args.config);
     const inHours = isWithinSupportHours(args.config, now);
 
@@ -1148,12 +1384,12 @@ export function stepConversation(args: {
       return {
         nextState: 'HUMAN_SUPPORT',
         nextCategory: 'COURSES',
-        nextData: { ...data, courseAssistance: opt.description, handoverNoteCaptured: false },
+        nextData: { ...data, courseAssistance: opt.description || opt.title, handoverNoteCaptured: false },
         botPaused: true,
         humanHandover: true,
         handoverDepartment: dept,
         contactTagsToAdd: ['Human Support Required', dept],
-        outboundMessages: [buildHumanSupportMessage(dept, inHours)],
+        outboundMessages: [buildHumanSupportMessage(dept, inHours, args.config)],
         upsertLead: {
           category: 'COURSES',
           department: dept,
@@ -1161,7 +1397,7 @@ export function stepConversation(args: {
           outsideSupportHours: !inHours,
           data: {
             ...data,
-            courseAssistance: opt.description,
+            courseAssistance: opt.description || opt.title,
             customerName: data.customerName || args.contactName || undefined,
           },
         },
@@ -1170,14 +1406,11 @@ export function stepConversation(args: {
     }
 
     if (assistId === 'ASSIST_REGISTERED') {
-      const doneText =
-        'Thank you for your interest in FGSN Learn!\n\n' +
-        'Explore our courses and master classes using the links shared above.\n\n' +
-        `For any assistance with registration or course details, our ${dept} will be happy to help.`;
+      const doneText = applyDeptToken(flow.courseAlreadyRegisteredMessage, dept);
       return {
         nextState: 'COMPLETED',
         nextCategory: 'COURSES',
-        nextData: { ...data, courseAssistance: opt.description },
+        nextData: { ...data, courseAssistance: opt.description || opt.title },
         outboundMessages: [buildCompletedButtonsMessage(doneText, 'FGSN Learn')],
         upsertLead: {
           category: 'COURSES',
@@ -1186,7 +1419,7 @@ export function stepConversation(args: {
           outsideSupportHours: !inHours,
           data: {
             ...data,
-            courseAssistance: opt.description,
+            courseAssistance: opt.description || opt.title,
             customerName: data.customerName || args.contactName || undefined,
           },
         },
@@ -1194,12 +1427,11 @@ export function stepConversation(args: {
       };
     }
 
-    // Help choose / register course / register master class -> collect details
     return {
       nextState: 'COURSE_LEAD_CAPTURE',
       nextCategory: 'COURSES',
-      nextData: { ...data, courseAssistance: opt.description },
-      outboundMessages: [buildCourseLeadCaptureMessage()],
+      nextData: { ...data, courseAssistance: opt.description || opt.title },
+      outboundMessages: [buildCourseLeadCaptureMessage(args.config)],
       eventLabel: 'COURSE_CAPTURE_PROMPTED',
     };
   }
@@ -1229,9 +1461,7 @@ export function stepConversation(args: {
     const dept = departmentForCategory('COURSES', args.config);
     const inHours = isWithinSupportHours(args.config, now);
     const confirmText = inHours
-      ? 'Thank you for your interest in FGSN Learn!\n\n' +
-        `Your enquiry has been received. Our ${dept} will assist you with course information and registration-related queries.\n\n` +
-        'We look forward to having you onboard!'
+      ? applyDeptToken(flow.courseConfirmMessage, dept)
       : 'Thank you for your interest in FGSN Learn!\n\n' +
         `Your enquiry has been received. Our ${dept} is currently outside support hours (Monday to Saturday, 10:00 AM to 6:00 PM) and will assist you during the next working hours.\n\n` +
         'We look forward to having you onboard!';
@@ -1254,9 +1484,6 @@ export function stepConversation(args: {
     };
   }
 
-  // -------------------------------------------------------------------------
-  // Flow 3: General Enquiry
-  // -------------------------------------------------------------------------
   if (state === 'GENERAL_ENQUIRY') {
     if (isGreetingOrNoise(args.inbound.text) || args.inbound.text.length < 3) {
       return {
@@ -1283,13 +1510,8 @@ export function stepConversation(args: {
     const dept = departmentForCategory('GENERAL', args.config);
     const inHours = isWithinSupportHours(args.config, now);
     const confirmText = inHours
-      ? 'Your enquiry has been forwarded to the relevant FGSN team.\n\n' +
-        'Our representative will review your request and contact you as soon as possible.\n\n' +
-        'Thank you for choosing FREEDOM GLOBAL SPORTS NETWORK!'
-      : 'Thank you for contacting FREEDOM GLOBAL SPORTS NETWORK!\n\n' +
-        'Our team is currently outside its support hours (Monday to Saturday, 10:00 AM to 6:00 PM).\n\n' +
-        'Your enquiry has been recorded, and our team will get back to you during the next working hours.\n\n' +
-        'Thank you for your patience!';
+      ? applyDeptToken(flow.generalConfirmMessage, dept)
+      : applyDeptToken(flow.outsideHoursMessage, dept);
 
     return {
       nextState: 'COMPLETED',
@@ -1309,12 +1531,11 @@ export function stepConversation(args: {
     };
   }
 
-  // Fallback
   return {
     nextState: 'MAIN_MENU',
     nextCategory: null,
     nextData: {},
-    outboundMessages: [buildWelcomeMenuMessage(true)],
+    outboundMessages: [buildWelcomeMenuMessage(true, args.config)],
     eventLabel: 'FALLBACK_MAIN_MENU',
   };
 }

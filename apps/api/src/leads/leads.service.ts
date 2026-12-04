@@ -6,6 +6,7 @@ import { WhatsappIntegrationService } from '../whatsapp-integration/whatsapp-int
 import { roleLabel, storedMediaOf } from '../inbox/message-view.logic';
 import { mergeTags } from '../reply-rules/reply-rules.logic';
 import { BotEngineService } from './bot-engine.service';
+import { BotFlowConfig, DEFAULT_FLOW_CONFIG, mergeFlowConfig } from './bot-flow.logic';
 
 export const LEAD_STATUS_VALUES: LeadStatus[] = [
   'NEW',
@@ -783,8 +784,17 @@ export class LeadsService {
     };
   }
 
+  async startBotFlow(conversationId: string, user?: AuthenticatedUser) {
+    const actor = await this.resolveActor(user);
+    return this.botEngine.startBotFlowForConversation(conversationId, actor.name);
+  }
+
   async getAutomationConfig() {
-    return this.botEngine.getConfig();
+    const cfg = await this.botEngine.getConfig();
+    return {
+      ...cfg,
+      defaultFlowConfig: DEFAULT_FLOW_CONFIG,
+    };
   }
 
   async updateAutomationConfig(
@@ -799,10 +809,18 @@ export class LeadsService {
       supportStartTime: string;
       supportEndTime: string;
       supportWorkingDays: number[];
+      flowConfig: Partial<BotFlowConfig> | null;
+      resetFlowConfig: boolean;
     }>,
   ) {
     const current = await this.botEngine.getConfig();
-    const next = {
+    const flowConfigJson = body.resetFlowConfig
+      ? null
+      : body.flowConfig !== undefined
+        ? (body.flowConfig === null ? null : mergeFlowConfig(body.flowConfig))
+        : (current.flowConfig ?? null);
+
+    const next: any = {
       botEnabled: typeof body.botEnabled === 'boolean' ? body.botEnabled : current.botEnabled,
       courseUrl: typeof body.courseUrl === 'string' ? body.courseUrl.trim() : current.courseUrl,
       masterClassUrl: typeof body.masterClassUrl === 'string' ? body.masterClassUrl.trim() : current.masterClassUrl,
@@ -815,13 +833,16 @@ export class LeadsService {
       supportWorkingDays: Array.isArray(body.supportWorkingDays)
         ? body.supportWorkingDays.filter(n => Number.isInteger(n) && n >= 0 && n <= 6)
         : current.supportWorkingDays,
+      flowConfigJson,
     };
 
-    return this.prisma.whatsappAutomationConfig.upsert({
+    await this.prisma.whatsappAutomationConfig.upsert({
       where: { id: 'default' },
       create: { id: 'default', ...next },
       update: next,
     });
+
+    return this.getAutomationConfig();
   }
 
   async getAutomationLogs(limitInput?: string) {

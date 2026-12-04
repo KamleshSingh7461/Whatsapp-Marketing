@@ -28,6 +28,7 @@ import {
   assignConversationAgentApi,
   handoverConversationApi,
   resumeBotConversationApi,
+  startBotFlowConversationApi,
 } from './lib/api';
 import { Sidebar, TabType } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -1346,6 +1347,25 @@ export function Dashboard() {
     }
   };
 
+  const handleStartBotFlow = async (convId: string) => {
+    try {
+      await startBotFlowConversationApi(convId);
+      setConversations(prev =>
+        prev.map(c =>
+          c.id === convId ? { ...c, botPaused: false, humanHandover: false, botState: 'MAIN_MENU' } : c,
+        ),
+      );
+      const ledger = await getLiveMessagingLedgerApi().catch(() => null);
+      if (ledger && !ledger.unchanged) {
+        ledgerVersion.current = ledger.version;
+        if (Array.isArray(ledger.conversations)) setConversations(ledger.conversations);
+        if (ledger.messagesByConvId) setMessagesByConvId(withPhoneAliases(ledger.conversations, ledger.messagesByConvId));
+      }
+    } catch (e: any) {
+      alert(e?.message || 'Could not send bot menu to this conversation.');
+    }
+  };
+
   const handleOpenChatFromEnquiries = (convId: string) => {
     setInitialInboxConvId(convId);
     setActiveTab('inbox');
@@ -1832,6 +1852,7 @@ export function Dashboard() {
               initialConvId={initialInboxConvId}
               onHandoverConversation={handleHandoverConversation}
               onResumeBot={handleResumeBot}
+              onStartBotFlow={handleStartBotFlow}
               onOpenEnquiries={() => setActiveTab('enquiries')}
             />
           )}

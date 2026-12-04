@@ -469,6 +469,55 @@ export interface WhatsappLeadReports {
   eventTypes: Array<{ name: string; count: number }>;
 }
 
+export interface BotFlowConfig {
+  welcomeHeader: string;
+  welcomeMessage: string;
+  returnMenuHeader: string;
+  returnMenuMessage: string;
+  menuButtonLabel: string;
+  menuOptions: Array<{
+    id: 'MENU_BROADCASTING' | 'MENU_COURSES' | 'MENU_GENERAL' | 'MENU_HUMAN';
+    title: string;
+    description: string;
+  }>;
+  broadcastEventHeader: string;
+  broadcastEventPrompt: string;
+  eventTypes: Array<{ id: string; title: string }>;
+  broadcastDetailsPrompt: string;
+  broadcastServicesHeader: string;
+  broadcastServicesPrompt: string;
+  broadcastServices: Array<{ id: string; title: string; fullTitle: string }>;
+  broadcastContactPrompt: string;
+  broadcastConfirmMessage: string;
+  courseInterestHeader: string;
+  courseInterestPrompt: string;
+  courseInterestButtons: Array<{
+    id: 'COURSE_OPT_COURSES' | 'COURSE_OPT_MASTERCLASS' | 'COURSE_OPT_BOTH';
+    title: string;
+  }>;
+  courseLinksIntro: string;
+  courseTitle: string;
+  courseDescription: string;
+  masterClassTitle: string;
+  masterClassDescription: string;
+  courseLinksFooter: string;
+  courseAssistanceHeader: string;
+  courseAssistancePrompt: string;
+  courseAssistOptions: Array<{
+    id: 'ASSIST_CHOOSE' | 'ASSIST_REG_COURSE' | 'ASSIST_REG_MC' | 'ASSIST_REGISTERED' | 'ASSIST_HUMAN';
+    title: string;
+    description: string;
+  }>;
+  courseCapturePrompt: string;
+  courseConfirmMessage: string;
+  courseAlreadyRegisteredMessage: string;
+  generalEnquiryPrompt: string;
+  generalConfirmMessage: string;
+  humanSupportMessage: string;
+  outsideHoursMessage: string;
+  invalidResponseMessage: string;
+}
+
 export interface WhatsappAutomationConfig {
   botEnabled: boolean;
   courseUrl: string;
@@ -480,6 +529,8 @@ export interface WhatsappAutomationConfig {
   supportStartTime: string;
   supportEndTime: string;
   supportWorkingDays: number[];
+  flowConfig?: BotFlowConfig;
+  defaultFlowConfig?: BotFlowConfig;
 }
 
 export interface WhatsappAutomationLog {

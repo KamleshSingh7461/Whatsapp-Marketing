@@ -90,6 +90,15 @@ export class LeadsController {
     return this.leads.resumeBotConversation(id, user);
   }
 
+  @Post('conversations/:id/start-bot')
+  @Roles(Role.ADMIN, Role.MARKETER, Role.AGENT)
+  startBotFlow(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.leads.startBotFlow(id, user);
+  }
+
   @Get('automation-config')
   @Roles(Role.ADMIN, Role.MARKETER, Role.AGENT, Role.VIEWER)
   getAutomationConfig() {

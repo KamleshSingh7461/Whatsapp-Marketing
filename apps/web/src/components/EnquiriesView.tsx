@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  BotFlowConfig,
   BotSimulateResponse,
   EnquiryCategory,
   Message,
@@ -172,6 +173,7 @@ export const EnquiriesView: React.FC<EnquiriesViewProps> = ({
 
   // ---- Bot Settings & Simulator
   const [botConfig, setBotConfig] = useState<WhatsappAutomationConfig | null>(null);
+  const [configSection, setConfigSection] = useState<'general' | 'menu' | 'broadcast' | 'courses' | 'support'>('general');
   const [savingConfig, setSavingConfig] = useState(false);
   const [configMsg, setConfigMsg] = useState<string | null>(null);
   const [logs, setLogs] = useState<WhatsappAutomationLog[]>([]);
@@ -397,15 +399,54 @@ export const EnquiriesView: React.FC<EnquiriesViewProps> = ({
     );
   };
 
+  const updateFlowField = <K extends keyof BotFlowConfig>(key: K, val: BotFlowConfig[K]) => {
+    setBotConfig(prev => {
+      if (!prev) return prev;
+      const base = prev.flowConfig || prev.defaultFlowConfig;
+      if (!base) return prev;
+      return {
+        ...prev,
+        flowConfig: { ...base, [key]: val },
+      };
+    });
+  };
+
+  const handleResetFlowTexts = async () => {
+    if (!window.confirm('Reset all welcome texts, menu options, prompts, and support messages back to the default FGSN script? (Your Course/MasterClass URLs and Support Hours stay untouched.)')) return;
+    setSavingConfig(true);
+    setConfigMsg(null);
+    try {
+      const updated = await updateAutomationConfigApi({ resetFlowConfig: true });
+      setBotConfig(updated);
+      setConfigMsg('All bot texts & options reset to default FGSN configuration.');
+    } catch (err: any) {
+      setConfigMsg(err?.message || 'Could not reset texts.');
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!botConfig) return;
     setSavingConfig(true);
     setConfigMsg(null);
     try {
-      const updated = await updateAutomationConfigApi(botConfig);
+      const updated = await updateAutomationConfigApi({
+        botEnabled: botConfig.botEnabled,
+        courseUrl: botConfig.courseUrl,
+        masterClassUrl: botConfig.masterClassUrl,
+        broadcastingDept: botConfig.broadcastingDept,
+        coursesDept: botConfig.coursesDept,
+        generalDept: botConfig.generalDept,
+        supportTimezone: botConfig.supportTimezone,
+        supportStartTime: botConfig.supportStartTime,
+        supportEndTime: botConfig.supportEndTime,
+        supportWorkingDays: botConfig.supportWorkingDays,
+        flowConfig: botConfig.flowConfig,
+      });
       setBotConfig(updated);
-      setConfigMsg('FGSN WhatsApp automation configuration saved.');
+      setConfigMsg('FGSN WhatsApp automation configuration & messages saved.');
     } catch (err: any) {
       setConfigMsg(err?.message || 'Could not save configuration.');
     } finally {
@@ -958,117 +999,568 @@ export const EnquiriesView: React.FC<EnquiriesViewProps> = ({
 
             {botConfig && (
               <>
-                <label className="wa-enq-field">
-                  <span>Professional Media Courses URL (FGSN Learn)</span>
-                  <input
-                    type="url"
-                    className="wa-enq-input"
-                    placeholder="https://... (Leave blank while pending)"
-                    value={botConfig.courseUrl}
-                    onChange={e => setBotConfig({ ...botConfig, courseUrl: e.target.value })}
-                  />
-                </label>
-
-                <label className="wa-enq-field">
-                  <span>Master Classes Registration URL</span>
-                  <input
-                    type="url"
-                    className="wa-enq-input"
-                    placeholder="https://... (Leave blank while pending)"
-                    value={botConfig.masterClassUrl}
-                    onChange={e => setBotConfig({ ...botConfig, masterClassUrl: e.target.value })}
-                  />
-                </label>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-                  <label className="wa-enq-field">
-                    <span>Broadcasting Dept</span>
-                    <input
-                      type="text"
-                      className="wa-enq-input"
-                      value={botConfig.broadcastingDept}
-                      onChange={e => setBotConfig({ ...botConfig, broadcastingDept: e.target.value })}
-                    />
-                  </label>
-                  <label className="wa-enq-field">
-                    <span>Courses Dept</span>
-                    <input
-                      type="text"
-                      className="wa-enq-input"
-                      value={botConfig.coursesDept}
-                      onChange={e => setBotConfig({ ...botConfig, coursesDept: e.target.value })}
-                    />
-                  </label>
-                  <label className="wa-enq-field">
-                    <span>General Dept</span>
-                    <input
-                      type="text"
-                      className="wa-enq-input"
-                      value={botConfig.generalDept}
-                      onChange={e => setBotConfig({ ...botConfig, generalDept: e.target.value })}
-                    />
-                  </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, borderBottom: '1px solid #eef0f2', paddingBottom: 10 }}>
+                  {([
+                    { id: 'general', label: 'Links & Hours' },
+                    { id: 'menu', label: 'Welcome & Menu' },
+                    { id: 'broadcast', label: 'Broadcasting Options' },
+                    { id: 'courses', label: 'Courses & Links Msg' },
+                    { id: 'support', label: 'General & Human' },
+                  ] as const).map(tab => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className={`wa-enq-pill ${configSection === tab.id ? 'is-active' : ''}`}
+                      onClick={() => setConfigSection(tab.id)}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-                  <label className="wa-enq-field">
-                    <span>Support Timezone</span>
-                    <input
-                      type="text"
-                      className="wa-enq-input"
-                      value={botConfig.supportTimezone}
-                      onChange={e => setBotConfig({ ...botConfig, supportTimezone: e.target.value })}
-                    />
-                  </label>
-                  <label className="wa-enq-field">
-                    <span>Start Time</span>
-                    <input
-                      type="time"
-                      className="wa-enq-input"
-                      value={botConfig.supportStartTime}
-                      onChange={e => setBotConfig({ ...botConfig, supportStartTime: e.target.value })}
-                    />
-                  </label>
-                  <label className="wa-enq-field">
-                    <span>End Time</span>
-                    <input
-                      type="time"
-                      className="wa-enq-input"
-                      value={botConfig.supportEndTime}
-                      onChange={e => setBotConfig({ ...botConfig, supportEndTime: e.target.value })}
-                    />
-                  </label>
-                </div>
+                {configSection === 'general' && (
+                  <>
+                    <label className="wa-enq-field">
+                      <span>Professional Media Courses URL (FGSN Learn)</span>
+                      <input
+                        type="url"
+                        className="wa-enq-input"
+                        placeholder="https://... (Leave blank while pending)"
+                        value={botConfig.courseUrl}
+                        onChange={e => setBotConfig({ ...botConfig, courseUrl: e.target.value })}
+                      />
+                    </label>
 
-                <div>
-                  <span style={{ fontSize: 12.5, fontWeight: 600, color: '#54656f' }}>Support Working Days</span>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 6 }}>
-                    {WEEKDAYS.map(w => {
-                      const checked = botConfig.supportWorkingDays.includes(w.day);
-                      return (
-                        <label key={w.day} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
+                    <label className="wa-enq-field">
+                      <span>Master Classes Registration URL</span>
+                      <input
+                        type="url"
+                        className="wa-enq-input"
+                        placeholder="https://... (Leave blank while pending)"
+                        value={botConfig.masterClassUrl}
+                        onChange={e => setBotConfig({ ...botConfig, masterClassUrl: e.target.value })}
+                      />
+                    </label>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                      <label className="wa-enq-field">
+                        <span>Broadcasting Dept</span>
+                        <input
+                          type="text"
+                          className="wa-enq-input"
+                          value={botConfig.broadcastingDept}
+                          onChange={e => setBotConfig({ ...botConfig, broadcastingDept: e.target.value })}
+                        />
+                      </label>
+                      <label className="wa-enq-field">
+                        <span>Courses Dept</span>
+                        <input
+                          type="text"
+                          className="wa-enq-input"
+                          value={botConfig.coursesDept}
+                          onChange={e => setBotConfig({ ...botConfig, coursesDept: e.target.value })}
+                        />
+                      </label>
+                      <label className="wa-enq-field">
+                        <span>General Dept</span>
+                        <input
+                          type="text"
+                          className="wa-enq-input"
+                          value={botConfig.generalDept}
+                          onChange={e => setBotConfig({ ...botConfig, generalDept: e.target.value })}
+                        />
+                      </label>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                      <label className="wa-enq-field">
+                        <span>Support Timezone</span>
+                        <input
+                          type="text"
+                          className="wa-enq-input"
+                          value={botConfig.supportTimezone}
+                          onChange={e => setBotConfig({ ...botConfig, supportTimezone: e.target.value })}
+                        />
+                      </label>
+                      <label className="wa-enq-field">
+                        <span>Start Time</span>
+                        <input
+                          type="time"
+                          className="wa-enq-input"
+                          value={botConfig.supportStartTime}
+                          onChange={e => setBotConfig({ ...botConfig, supportStartTime: e.target.value })}
+                        />
+                      </label>
+                      <label className="wa-enq-field">
+                        <span>End Time</span>
+                        <input
+                          type="time"
+                          className="wa-enq-input"
+                          value={botConfig.supportEndTime}
+                          onChange={e => setBotConfig({ ...botConfig, supportEndTime: e.target.value })}
+                        />
+                      </label>
+                    </div>
+
+                    <div>
+                      <span style={{ fontSize: 12.5, fontWeight: 600, color: '#54656f' }}>Support Working Days</span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 6 }}>
+                        {WEEKDAYS.map(w => {
+                          const checked = botConfig.supportWorkingDays.includes(w.day);
+                          return (
+                            <label key={w.day} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={e => {
+                                  const next = e.target.checked
+                                    ? [...botConfig.supportWorkingDays, w.day]
+                                    : botConfig.supportWorkingDays.filter(d => d !== w.day);
+                                  setBotConfig({ ...botConfig, supportWorkingDays: next });
+                                }}
+                              />
+                              {w.label}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {configSection === 'menu' && botConfig.flowConfig && (
+                  <>
+                    <label className="wa-enq-field">
+                      <span>Welcome Header (max 60 chars)</span>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.welcomeHeader}
+                        onChange={e => updateFlowField('welcomeHeader', e.target.value)}
+                      />
+                    </label>
+                    <label className="wa-enq-field">
+                      <span>Welcome &amp; Main Menu Message</span>
+                      <textarea
+                        rows={7}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.welcomeMessage}
+                        onChange={e => updateFlowField('welcomeMessage', e.target.value)}
+                      />
+                    </label>
+                    <label className="wa-enq-field">
+                      <span>Return to Main Menu Message</span>
+                      <textarea
+                        rows={4}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.returnMenuMessage}
+                        onChange={e => updateFlowField('returnMenuMessage', e.target.value)}
+                      />
+                    </label>
+                    <label className="wa-enq-field">
+                      <span>WhatsApp List Button Label (max 20 chars)</span>
+                      <input
+                        type="text"
+                        maxLength={20}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.menuButtonLabel}
+                        onChange={e => updateFlowField('menuButtonLabel', e.target.value)}
+                      />
+                    </label>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: '#54656f' }}>
+                        Main Menu Interactive List Options (Title max 24 chars, Description max 72 chars)
+                      </span>
+                      {botConfig.flowConfig.menuOptions.map((opt, idx) => (
+                        <div key={opt.id} style={{ display: 'grid', gridTemplateColumns: '1fr 1.6fr', gap: 8 }}>
                           <input
-                            type="checkbox"
-                            checked={checked}
+                            type="text"
+                            maxLength={24}
+                            className="wa-enq-input"
+                            value={opt.title}
                             onChange={e => {
-                              const next = e.target.checked
-                                ? [...botConfig.supportWorkingDays, w.day]
-                                : botConfig.supportWorkingDays.filter(d => d !== w.day);
-                              setBotConfig({ ...botConfig, supportWorkingDays: next });
+                              const next = [...botConfig.flowConfig!.menuOptions];
+                              next[idx] = { ...next[idx], title: e.target.value };
+                              updateFlowField('menuOptions', next);
                             }}
                           />
-                          {w.label}
+                          <input
+                            type="text"
+                            maxLength={72}
+                            className="wa-enq-input"
+                            value={opt.description}
+                            onChange={e => {
+                              const next = [...botConfig.flowConfig!.menuOptions];
+                              next[idx] = { ...next[idx], description: e.target.value };
+                              updateFlowField('menuOptions', next);
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {configSection === 'broadcast' && botConfig.flowConfig && (
+                  <>
+                    <label className="wa-enq-field">
+                      <span>Step 1 – Event Type Prompt</span>
+                      <textarea
+                        rows={3}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.broadcastEventPrompt}
+                        onChange={e => updateFlowField('broadcastEventPrompt', e.target.value)}
+                      />
+                    </label>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: '#54656f' }}>
+                          Sporting Event Options (up to 10, max 24 chars)
+                        </span>
+                        {botConfig.flowConfig.eventTypes.length < 10 && (
+                          <button
+                            type="button"
+                            className="wa-bc-act"
+                            onClick={() =>
+                              updateFlowField('eventTypes', [
+                                ...botConfig.flowConfig!.eventTypes,
+                                { id: `EVT_${Date.now()}`, title: 'New Sport' },
+                              ])
+                            }
+                          >
+                            + Add Sport
+                          </button>
+                        )}
+                      </div>
+                      {botConfig.flowConfig.eventTypes.map((ev, idx) => (
+                        <div key={ev.id} style={{ display: 'flex', gap: 6 }}>
+                          <input
+                            type="text"
+                            maxLength={24}
+                            className="wa-enq-input"
+                            value={ev.title}
+                            onChange={e => {
+                              const next = [...botConfig.flowConfig!.eventTypes];
+                              next[idx] = { ...next[idx], title: e.target.value };
+                              updateFlowField('eventTypes', next);
+                            }}
+                          />
+                          {botConfig.flowConfig!.eventTypes.length > 1 && (
+                            <button
+                              type="button"
+                              className="wa-bc-act"
+                              onClick={() =>
+                                updateFlowField(
+                                  'eventTypes',
+                                  botConfig.flowConfig!.eventTypes.filter((_, i) => i !== idx),
+                                )
+                              }
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <label className="wa-enq-field">
+                      <span>Step 2 – Event Details Prompt</span>
+                      <textarea
+                        rows={4}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.broadcastDetailsPrompt}
+                        onChange={e => updateFlowField('broadcastDetailsPrompt', e.target.value)}
+                      />
+                    </label>
+                    <label className="wa-enq-field">
+                      <span>Step 3 – Services Prompt</span>
+                      <textarea
+                        rows={4}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.broadcastServicesPrompt}
+                        onChange={e => updateFlowField('broadcastServicesPrompt', e.target.value)}
+                      />
+                    </label>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: '#54656f' }}>
+                          Broadcasting Services List (Short Title max 24 chars, Full Name)
+                        </span>
+                        {botConfig.flowConfig.broadcastServices.length < 10 && (
+                          <button
+                            type="button"
+                            className="wa-bc-act"
+                            onClick={() =>
+                              updateFlowField('broadcastServices', [
+                                ...botConfig.flowConfig!.broadcastServices,
+                                { id: `SVC_${Date.now()}`, title: 'New Service', fullTitle: 'New Broadcasting Service' },
+                              ])
+                            }
+                          >
+                            + Add Service
+                          </button>
+                        )}
+                      </div>
+                      {botConfig.flowConfig.broadcastServices.map((sv, idx) => (
+                        <div key={sv.id} style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr auto', gap: 6 }}>
+                          <input
+                            type="text"
+                            maxLength={24}
+                            className="wa-enq-input"
+                            value={sv.title}
+                            onChange={e => {
+                              const next = [...botConfig.flowConfig!.broadcastServices];
+                              next[idx] = { ...next[idx], title: e.target.value };
+                              updateFlowField('broadcastServices', next);
+                            }}
+                          />
+                          <input
+                            type="text"
+                            maxLength={72}
+                            className="wa-enq-input"
+                            value={sv.fullTitle}
+                            onChange={e => {
+                              const next = [...botConfig.flowConfig!.broadcastServices];
+                              next[idx] = { ...next[idx], fullTitle: e.target.value };
+                              updateFlowField('broadcastServices', next);
+                            }}
+                          />
+                          {botConfig.flowConfig!.broadcastServices.length > 1 && (
+                            <button
+                              type="button"
+                              className="wa-bc-act"
+                              onClick={() =>
+                                updateFlowField(
+                                  'broadcastServices',
+                                  botConfig.flowConfig!.broadcastServices.filter((_, i) => i !== idx),
+                                )
+                              }
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <label className="wa-enq-field">
+                      <span>Step 4 – Contact Information Prompt</span>
+                      <textarea
+                        rows={4}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.broadcastContactPrompt}
+                        onChange={e => updateFlowField('broadcastContactPrompt', e.target.value)}
+                      />
+                    </label>
+                    <label className="wa-enq-field">
+                      <span>Step 5 – Confirmation Message (supports {'{DEPARTMENT}'})</span>
+                      <textarea
+                        rows={4}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.broadcastConfirmMessage}
+                        onChange={e => updateFlowField('broadcastConfirmMessage', e.target.value)}
+                      />
+                    </label>
+                  </>
+                )}
+
+                {configSection === 'courses' && botConfig.flowConfig && (
+                  <>
+                    <label className="wa-enq-field">
+                      <span>Step 1 – Course Interest Prompt</span>
+                      <textarea
+                        rows={4}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.courseInterestPrompt}
+                        onChange={e => updateFlowField('courseInterestPrompt', e.target.value)}
+                      />
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                      {botConfig.flowConfig.courseInterestButtons.map((b, idx) => (
+                        <label key={b.id} className="wa-enq-field">
+                          <span>Button {idx + 1} (max 20)</span>
+                          <input
+                            type="text"
+                            maxLength={20}
+                            className="wa-enq-input"
+                            value={b.title}
+                            onChange={e => {
+                              const next = [...botConfig.flowConfig!.courseInterestButtons];
+                              next[idx] = { ...next[idx], title: e.target.value };
+                              updateFlowField('courseInterestButtons', next);
+                            }}
+                          />
                         </label>
-                      );
-                    })}
-                  </div>
-                </div>
+                      ))}
+                    </div>
+                    <label className="wa-enq-field">
+                      <span>Step 2 – Links Intro Text</span>
+                      <textarea
+                        rows={2}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.courseLinksIntro}
+                        onChange={e => updateFlowField('courseLinksIntro', e.target.value)}
+                      />
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <label className="wa-enq-field">
+                        <span>Courses Section Title</span>
+                        <input
+                          type="text"
+                          className="wa-enq-input"
+                          value={botConfig.flowConfig.courseTitle}
+                          onChange={e => updateFlowField('courseTitle', e.target.value)}
+                        />
+                      </label>
+                      <label className="wa-enq-field">
+                        <span>Master Classes Section Title</span>
+                        <input
+                          type="text"
+                          className="wa-enq-input"
+                          value={botConfig.flowConfig.masterClassTitle}
+                          onChange={e => updateFlowField('masterClassTitle', e.target.value)}
+                        />
+                      </label>
+                      <label className="wa-enq-field">
+                        <span>Courses Description</span>
+                        <textarea
+                          rows={2}
+                          className="wa-enq-input"
+                          value={botConfig.flowConfig.courseDescription}
+                          onChange={e => updateFlowField('courseDescription', e.target.value)}
+                        />
+                      </label>
+                      <label className="wa-enq-field">
+                        <span>Master Classes Description</span>
+                        <textarea
+                          rows={2}
+                          className="wa-enq-input"
+                          value={botConfig.flowConfig.masterClassDescription}
+                          onChange={e => updateFlowField('masterClassDescription', e.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <label className="wa-enq-field">
+                      <span>Step 3 – Follow-up Assistance Prompt</span>
+                      <input
+                        type="text"
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.courseAssistancePrompt}
+                        onChange={e => updateFlowField('courseAssistancePrompt', e.target.value)}
+                      />
+                    </label>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: '#54656f' }}>Assistance List Options</span>
+                      {botConfig.flowConfig.courseAssistOptions.map((o, idx) => (
+                        <div key={o.id} style={{ display: 'grid', gridTemplateColumns: '1fr 1.6fr', gap: 8 }}>
+                          <input
+                            type="text"
+                            maxLength={24}
+                            className="wa-enq-input"
+                            value={o.title}
+                            onChange={e => {
+                              const next = [...botConfig.flowConfig!.courseAssistOptions];
+                              next[idx] = { ...next[idx], title: e.target.value };
+                              updateFlowField('courseAssistOptions', next);
+                            }}
+                          />
+                          <input
+                            type="text"
+                            maxLength={72}
+                            className="wa-enq-input"
+                            value={o.description}
+                            onChange={e => {
+                              const next = [...botConfig.flowConfig!.courseAssistOptions];
+                              next[idx] = { ...next[idx], description: e.target.value };
+                              updateFlowField('courseAssistOptions', next);
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <label className="wa-enq-field">
+                      <span>Step 4 – Course Lead Capture Prompt</span>
+                      <textarea
+                        rows={4}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.courseCapturePrompt}
+                        onChange={e => updateFlowField('courseCapturePrompt', e.target.value)}
+                      />
+                    </label>
+                    <label className="wa-enq-field">
+                      <span>Course Enquiry Confirmation (supports {'{DEPARTMENT}'})</span>
+                      <textarea
+                        rows={3}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.courseConfirmMessage}
+                        onChange={e => updateFlowField('courseConfirmMessage', e.target.value)}
+                      />
+                    </label>
+                  </>
+                )}
+
+                {configSection === 'support' && botConfig.flowConfig && (
+                  <>
+                    <label className="wa-enq-field">
+                      <span>General Enquiry Prompt</span>
+                      <textarea
+                        rows={3}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.generalEnquiryPrompt}
+                        onChange={e => updateFlowField('generalEnquiryPrompt', e.target.value)}
+                      />
+                    </label>
+                    <label className="wa-enq-field">
+                      <span>General Enquiry Confirmation</span>
+                      <textarea
+                        rows={3}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.generalConfirmMessage}
+                        onChange={e => updateFlowField('generalConfirmMessage', e.target.value)}
+                      />
+                    </label>
+                    <label className="wa-enq-field">
+                      <span>Human Support Message (supports {'{DEPARTMENT}'})</span>
+                      <textarea
+                        rows={4}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.humanSupportMessage}
+                        onChange={e => updateFlowField('humanSupportMessage', e.target.value)}
+                      />
+                    </label>
+                    <label className="wa-enq-field">
+                      <span>Outside Support Hours Message (supports {'{DEPARTMENT}'})</span>
+                      <textarea
+                        rows={4}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.outsideHoursMessage}
+                        onChange={e => updateFlowField('outsideHoursMessage', e.target.value)}
+                      />
+                    </label>
+                    <label className="wa-enq-field">
+                      <span>Invalid Response Fallback Message</span>
+                      <textarea
+                        rows={3}
+                        className="wa-enq-input"
+                        value={botConfig.flowConfig.invalidResponseMessage}
+                        onChange={e => updateFlowField('invalidResponseMessage', e.target.value)}
+                      />
+                    </label>
+                  </>
+                )}
 
                 {configMsg && <div className="wa-rr-notice">{configMsg}</div>}
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="wa-bc-act"
+                    disabled={savingConfig}
+                    onClick={handleResetFlowTexts}
+                  >
+                    Reset Texts to Default
+                  </button>
                   <button type="submit" className="wa-bc-primary" disabled={savingConfig}>
-                    {savingConfig ? 'Saving...' : 'Save Configuration'}
+                    {savingConfig ? 'Saving...' : 'Save All Changes'}
                   </button>
                 </div>
               </>

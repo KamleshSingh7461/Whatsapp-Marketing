@@ -103,6 +103,10 @@ function makeWorld() {
         db.messages.push(m);
         return m;
       },
+      findFirst: async ({ where }: any) =>
+        db.messages
+          .filter(m => (!where?.conversationId || m.conversationId === where.conversationId) && (!where?.direction || m.direction === where.direction))
+          .slice(-1)[0] ?? null,
       findMany: async ({ where }: any) => db.messages.filter(m => m.conversationId === where.conversationId),
     },
     whatsappLead: {
@@ -237,8 +241,48 @@ function makeWorld() {
   assert.equal(reports.employees.length, 1);
   assert.equal(reports.employees[0].name, 'Rohan Broadcast');
 
+  // 5. Manually initiate bot menu for an existing chat whose 24h window is still open (e.g. messaged last night)
+  const nightContact = await prismaCreateExistingChat(w.db, '919900112233', new Date(Date.now() - 12 * 3600 * 1000));
+  const started = await w.leadsService.startBotFlow(nightContact.convId, adminUser);
+  assert.equal(started.success, true);
+  assert.equal(started.botState, 'MAIN_MENU');
+
+  // 6. Expired 24h window blocks sending free-form bot menu
+  const oldContact = await prismaCreateExistingChat(w.db, '919900112244', new Date(Date.now() - 30 * 3600 * 1000));
+  await assert.rejects(() => w.leadsService.startBotFlow(oldContact.convId, adminUser), /24-hour/);
+
   console.log('bot-engine.service: all scenarios passed');
 })().catch(e => {
   console.error(e);
   process.exit(1);
 });
+
+async function prismaCreateExistingChat(db: any, phone: string, msgAt: Date) {
+  const c = { id: id('cnt'), phone, displayName: `+${phone}`, optedIn: true, tags: [], createdAt: msgAt, updatedAt: msgAt };
+  db.contacts.push(c);
+  const conv = {
+    id: `conv_${phone}`,
+    contactId: c.id,
+    windowExpiresAt: new Date(msgAt.getTime() + 24 * 3600 * 1000),
+    botState: 'IDLE',
+    botCategory: null,
+    botDataJson: {},
+    botPaused: false,
+    humanHandover: false,
+    handoverDepartment: null,
+    activeLeadId: null,
+    createdAt: msgAt,
+    updatedAt: msgAt,
+  };
+  db.conversations.push(conv);
+  db.messages.push({
+    id: id('msg'),
+    conversationId: conv.id,
+    direction: 'INBOUND',
+    status: 'DELIVERED',
+    payloadJson: { body: 'Hi' },
+    createdAt: msgAt,
+    updatedAt: msgAt,
+  });
+  return { contactId: c.id, convId: conv.id };
+}

@@ -302,4 +302,43 @@ assert.equal(isWithinSupportHours(DEFAULT_BOT_CONFIG, SUN_MIDDAY), false);
   assert.equal(ct.customerName, 'Rahul Sharma');
 }
 
+// 9. Custom flowConfig overrides from Super Admin (custom welcome + custom sport option)
+{
+  const customCfg = {
+    ...DEFAULT_BOT_CONFIG,
+    flowConfig: {
+      welcomeMessage: 'Custom FGSN Welcome!',
+      eventTypes: [{ id: 'EVT_HOCKEY', title: 'Hockey' }],
+    },
+  };
+  const r1 = stepConversation({
+    currentState: 'IDLE',
+    currentCategory: null,
+    currentData: {},
+    botPaused: false,
+    lastCustomerMsgAt: null,
+    phone: '919876543214',
+    inbound: { text: 'Hi' },
+    config: customCfg,
+    now: MON_IN_HOURS,
+  });
+  assert.equal(r1.outboundMessages[0].kind, 'list');
+  if (r1.outboundMessages[0].kind === 'list') {
+    assert.equal(r1.outboundMessages[0].bodyText, 'Custom FGSN Welcome!');
+  }
+
+  const rSport = stepConversation({
+    currentState: 'BROADCAST_EVENT_TYPE',
+    currentCategory: 'BROADCASTING',
+    currentData: {},
+    botPaused: false,
+    lastCustomerMsgAt: MON_IN_HOURS,
+    phone: '919876543214',
+    inbound: { text: '1' },
+    config: customCfg,
+    now: MON_IN_HOURS,
+  });
+  assert.equal(rSport.nextData.eventType, 'Hockey');
+}
+
 console.log('bot-flow.logic: all scenarios passed');

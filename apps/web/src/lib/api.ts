@@ -489,11 +489,22 @@ export async function resumeBotConversationApi(conversationId: string) {
   );
 }
 
+export async function startBotFlowConversationApi(conversationId: string) {
+  return apiFetch<{ success: boolean; conversationId: string; botState: string; messageId?: string }>(
+    `/whatsapp/conversations/${encodeURIComponent(conversationId)}/start-bot`,
+    {
+      method: 'POST',
+    },
+  );
+}
+
 export async function getAutomationConfigApi() {
   return apiFetch<import('../types').WhatsappAutomationConfig>('/whatsapp/automation-config');
 }
 
-export async function updateAutomationConfigApi(patch: Partial<import('../types').WhatsappAutomationConfig>) {
+export async function updateAutomationConfigApi(
+  patch: Partial<import('../types').WhatsappAutomationConfig> & { resetFlowConfig?: boolean },
+) {
   return apiFetch<import('../types').WhatsappAutomationConfig>('/whatsapp/automation-config', {
     method: 'PATCH',
     body: JSON.stringify(patch),

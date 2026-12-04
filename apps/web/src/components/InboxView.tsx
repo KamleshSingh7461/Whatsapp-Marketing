@@ -65,6 +65,7 @@ interface InboxViewProps {
   initialConvId?: string | null;
   onHandoverConversation?: (convId: string) => void;
   onResumeBot?: (convId: string) => void;
+  onStartBotFlow?: (convId: string) => Promise<void> | void;
   onOpenEnquiries?: () => void;
 }
 
@@ -307,9 +308,11 @@ export const InboxView: React.FC<InboxViewProps> = ({
   initialConvId,
   onHandoverConversation,
   onResumeBot,
+  onStartBotFlow,
   onOpenEnquiries,
 }) => {
   const [mobileView, setMobileView] = useState<'list' | 'chat' | 'crm'>('list');
+  const [startingBotId, setStartingBotId] = useState<string | null>(null);
   const [selectedConvId, setSelectedConvId] = useState<string>(initialConvId || conversations[0]?.id || '');
 
   useEffect(() => {
@@ -1202,6 +1205,39 @@ export const InboxView: React.FC<InboxViewProps> = ({
                 <ContactsNavIcon size={20} color={showContactInfo ? '#008069' : '#54656f'} />
               </button>
 
+              {/* Send / Initiate FGSN Automated Welcome Menu (within 24h window) */}
+              {onStartBotFlow && (
+                <button
+                  className="wa-chip hide-on-compact"
+                  style={{
+                    height: 28,
+                    fontSize: 12,
+                    padding: '0 10px',
+                    background: windowState?.expired ? '#f0f2f5' : '#e5f4fb',
+                    color: windowState?.expired ? '#8696a0' : '#0b6e99',
+                    cursor: windowState?.expired ? 'not-allowed' : 'pointer',
+                  }}
+                  disabled={!!windowState?.expired || startingBotId === activeConversation.id}
+                  onClick={async () => {
+                    if (!window.confirm(`Send the FGSN Welcome & Main Menu bot options to ${activeConversation.contact.displayName}?`)) return;
+                    setStartingBotId(activeConversation.id);
+                    try {
+                      await onStartBotFlow(activeConversation.id);
+                    } finally {
+                      setStartingBotId(null);
+                    }
+                  }}
+                  title={
+                    windowState?.expired
+                      ? '24-hour customer care window expired — send an approved template first'
+                      : 'Send the automated FGSN Welcome & Options menu to this customer'
+                  }
+                  type="button"
+                >
+                  {startingBotId === activeConversation.id ? 'Sending Menu...' : 'Send Bot Menu'}
+                </button>
+              )}
+
               {/* Bot Handover Toggle (Take Over / Resume Bot) */}
               {activeConversation.botPaused ? (
                 <button
@@ -1784,36 +1820,59 @@ export const InboxView: React.FC<InboxViewProps> = ({
             )}
 
             {/* FGSN Automation & Lead Status */}
-            {(activeConversation.botState || activeConversation.handoverDepartment || activeConversation.activeLeadId) && (
-              <div className="wa-crm-card">
-                <span className="wa-crm-card-title">FGSN Automation</span>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
-                  <div>
-                    Bot status:{' '}
-                    <strong>
-                      {activeConversation.botPaused
-                        ? activeConversation.humanHandover
-                          ? 'Human Support Required (Bot Paused)'
-                          : 'Paused (Staff Handling)'
-                        : `Active (${activeConversation.botState || 'IDLE'})`}
-                    </strong>
-                  </div>
-                  {activeConversation.handoverDepartment && (
-                    <div>Department: <strong>{activeConversation.handoverDepartment}</strong></div>
-                  )}
-                  {onOpenEnquiries && (
-                    <button
-                      type="button"
-                      className="wa-crm-msg-btn"
-                      style={{ marginTop: 4 }}
-                      onClick={onOpenEnquiries}
-                    >
-                      <span>Open WhatsApp Enquiries</span>
-                    </button>
-                  )}
+            <div className="wa-crm-card">
+              <span className="wa-crm-card-title">FGSN Automation</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+                <div>
+                  Bot status:{' '}
+                  <strong>
+                    {activeConversation.botPaused
+                      ? activeConversation.humanHandover
+                        ? 'Human Support Required (Bot Paused)'
+                        : 'Paused (Staff Handling)'
+                      : `Active (${activeConversation.botState || 'IDLE'})`}
+                  </strong>
                 </div>
+                {activeConversation.handoverDepartment && (
+                  <div>Department: <strong>{activeConversation.handoverDepartment}</strong></div>
+                )}
+                {onStartBotFlow && (
+                  <button
+                    type="button"
+                    className="wa-crm-msg-btn"
+                    style={{ marginTop: 4, opacity: windowState?.expired ? 0.55 : 1 }}
+                    disabled={!!windowState?.expired || startingBotId === activeConversation.id}
+                    onClick={async () => {
+                      if (!window.confirm(`Send the FGSN Welcome & Main Menu bot options to ${activeConversation.contact.displayName}?`)) return;
+                      setStartingBotId(activeConversation.id);
+                      try {
+                        await onStartBotFlow(activeConversation.id);
+                      } finally {
+                        setStartingBotId(null);
+                      }
+                    }}
+                  >
+                    <span>
+                      {windowState?.expired
+                        ? 'Send Bot Menu (24h window closed)'
+                        : startingBotId === activeConversation.id
+                          ? 'Sending Bot Menu...'
+                          : 'Send Welcome & Bot Menu Now'}
+                    </span>
+                  </button>
+                )}
+                {onOpenEnquiries && (
+                  <button
+                    type="button"
+                    className="wa-crm-msg-btn"
+                    style={{ marginTop: 4 }}
+                    onClick={onOpenEnquiries}
+                  >
+                    <span>Open WhatsApp Enquiries</span>
+                  </button>
+                )}
               </div>
-            )}
+            </div>
 
             {/* 4. One-Click Instant WhatsApp Messages */}
             <div className="wa-crm-card">

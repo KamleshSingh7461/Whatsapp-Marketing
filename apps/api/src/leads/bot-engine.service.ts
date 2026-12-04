@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EnquiryCategory, LeadStatus, MessageDirection, MessageStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -8,11 +8,13 @@ import {
   BotConfigView,
   BotSessionData,
   BotState,
+  buildWelcomeMenuMessage,
   DEFAULT_BOT_CONFIG,
   EnquiryCategoryValue,
   extractInboundInput,
   InboundExtracted,
   LeadUpsertInstruction,
+  mergeFlowConfig,
   OutboundBotMessage,
   stepConversation,
 } from './bot-flow.logic';
@@ -61,6 +63,7 @@ export class BotEngineService {
           supportStartTime: row.supportStartTime || envStart,
           supportEndTime: row.supportEndTime || envEnd,
           supportWorkingDays: row.supportWorkingDays?.length ? row.supportWorkingDays : envDays,
+          flowConfig: mergeFlowConfig((row.flowConfigJson as any) ?? undefined),
         };
       }
     } catch {
@@ -75,6 +78,7 @@ export class BotEngineService {
       supportStartTime: envStart,
       supportEndTime: envEnd,
       supportWorkingDays: envDays,
+      flowConfig: mergeFlowConfig(undefined),
     };
   }
 
@@ -373,6 +377,96 @@ export class BotEngineService {
     };
   }
 
+  /**
+   * Manually initiates (or restarts) the FGSN Welcome & Main Menu bot flow for an existing conversation,
+   * e.g., for a customer who messaged before the bot was enabled while their 24-hour window is still open.
+   */
+  async startBotFlowForConversation(conversationId: string, actorName = 'FGSN Team') {
+    let conv = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      include: { contact: true },
+    });
+    if (!conv && conversationId.startsWith('conv_')) {
+      const phone = conversationId.replace('conv_', '').replace(/[^0-9]/g, '');
+      if (phone) {
+        const contact = await this.prisma.contact.findFirst({
+          where: { OR: [{ phone }, { phone: `+${phone}` }] },
+          include: { conversations: true },
+        });
+        if (contact?.conversations?.[0]) {
+          conv = await this.prisma.conversation.findUnique({
+            where: { id: contact.conversations[0].id },
+            include: { contact: true },
+          });
+        }
+      }
+    }
+    if (!conv || !conv.contact) {
+      throw new NotFoundException('Conversation not found.');
+    }
+
+    const lastInbound = await this.prisma.message.findFirst({
+      where: { conversationId: conv.id, direction: MessageDirection.INBOUND },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+    const windowMs = conv.windowExpiresAt ? conv.windowExpiresAt.getTime() : 0;
+    const inboundWindowMs = lastInbound ? lastInbound.createdAt.getTime() + 24 * 3600 * 1000 : 0;
+    const effectiveExpiry = Math.max(windowMs, inboundWindowMs);
+
+    if (effectiveExpiry <= Date.now()) {
+      throw new BadRequestException(
+        'The 24-hour customer care window has expired for this chat. Send an approved WhatsApp template first; once the customer replies, you can trigger the automated bot menu.',
+      );
+    }
+
+    const botConfig = await this.getConfig();
+    const welcomeMsg = buildWelcomeMenuMessage(false, botConfig);
+    const dispatchRes = await this.dispatchBotMessage({
+      phone: conv.contact.phone,
+      conversationId: conv.id,
+      message: welcomeMsg,
+      simulateOnly: false,
+      eventLabel: 'BOT_INITIATED_BY_STAFF',
+    });
+
+    if (!dispatchRes.success) {
+      throw new BadRequestException(dispatchRes.error || 'Meta refused the message. Check the chat logs.');
+    }
+
+    const now = new Date();
+    await this.prisma.conversation.update({
+      where: { id: conv.id },
+      data: {
+        botState: 'MAIN_MENU',
+        botCategory: null,
+        botDataJson: {},
+        botPaused: false,
+        humanHandover: false,
+        handoverDepartment: null,
+        activeLeadId: null,
+        lastBotMsgAt: now,
+        updatedAt: now,
+      },
+    });
+
+    await this.writeLog({
+      conversationId: conv.id,
+      phone: conv.contact.phone,
+      eventType: 'BOT_INITIATED_BY_STAFF',
+      stateBefore: conv.botState,
+      stateAfter: 'MAIN_MENU',
+      detailsJson: { actorName },
+    });
+
+    return {
+      success: true,
+      conversationId: conv.id,
+      botState: 'MAIN_MENU',
+      messageId: dispatchRes.messageId,
+    };
+  }
+
   // -------------------------------------------------------------------------
   // Atomic Lead ID Generation & Upsert
   // -------------------------------------------------------------------------
@@ -595,6 +689,12 @@ export class BotEngineService {
         },
       },
     });
+
+    return {
+      success: !!res?.success,
+      error: res?.error as string | undefined,
+      messageId: res?.messageId as string | undefined,
+    };
   }
 
   private async writeLog(entry: {
