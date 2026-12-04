@@ -105,6 +105,12 @@ export interface Conversation {
   assignedAgent?: string;
   status: 'OPEN' | 'RESOLVED' | 'PENDING';
   sentiment?: CustomerSentiment;
+  botState?: string;
+  botCategory?: string | null;
+  botPaused?: boolean;
+  humanHandover?: boolean;
+  handoverDepartment?: string | null;
+  activeLeadId?: string | null;
 }
 
 /** Live, measured progress of a server-sent campaign (derived from its recipient rows). */
@@ -233,6 +239,7 @@ export interface User {
   email: string;
   role: Role;
   isSuperAdmin?: boolean;
+  department?: string | null;
 }
 
 /** Totals per Meta pricing category and pricing type, from GET /whatsapp/insights. */
@@ -330,4 +337,183 @@ export interface CallOverview {
     contactName: string;
     phone: string;
   }>;
+}
+
+// =========================================================================
+// FGSN WhatsApp Automated Lead Management & Customer Support CRM
+// =========================================================================
+
+export type EnquiryCategory = 'BROADCASTING' | 'COURSES' | 'GENERAL';
+
+export type WhatsappLeadStatus =
+  | 'NEW'
+  | 'ASSIGNED'
+  | 'CONTACTED'
+  | 'IN_DISCUSSION'
+  | 'FOLLOW_UP_REQUIRED'
+  | 'CONVERTED'
+  | 'CLOSED_NOT_INTERESTED'
+  | 'UNRESPONSIVE';
+
+export interface WhatsappLead {
+  id: string;
+  leadCode: string;
+  contactId: string;
+  conversationId: string;
+  phone: string;
+  customerName: string | null;
+  email: string | null;
+  organization: string | null;
+  designation: string | null;
+  occupation: string | null;
+  preferredPhone: string | null;
+  category: EnquiryCategory;
+  department: string;
+  status: WhatsappLeadStatus;
+  humanHandover: boolean;
+  outsideSupportHours: boolean;
+  eventType: string | null;
+  eventName: string | null;
+  location: string | null;
+  eventDate: string | null;
+  eventDays: string | null;
+  audienceSize: string | null;
+  servicesRequired: string[];
+  courseInterest: string | null;
+  courseAssistance: string | null;
+  areaOfInterest: string | null;
+  queryText: string | null;
+  rawDetailsJson?: Record<string, any> | null;
+  assignedToId: string | null;
+  assignedToName: string | null;
+  assignedAt: string | null;
+  followUpAt: string | null;
+  internalNotes: string | null;
+  firstResponseAt: string | null;
+  source: string;
+  createdAt: string;
+  updatedAt: string;
+  contact?: {
+    id: string;
+    phone: string;
+    displayName: string | null;
+    tags: string[];
+  };
+  conversation?: {
+    id: string;
+    botState?: string;
+    botPaused?: boolean;
+    humanHandover?: boolean;
+    handoverDepartment?: string | null;
+    windowExpiresAt?: string | null;
+  };
+}
+
+export interface WhatsappLeadHistoryEntry {
+  id: string;
+  leadId: string;
+  action: string;
+  fromStatus: WhatsappLeadStatus | null;
+  toStatus: WhatsappLeadStatus | null;
+  assignedToName: string | null;
+  note: string | null;
+  byUserId: string | null;
+  byName: string;
+  byRole: string | null;
+  createdAt: string;
+}
+
+export interface WhatsappLeadsResponse {
+  items: WhatsappLead[];
+  total: number;
+  summary: {
+    total: number;
+    newCount: number;
+    followUpsPending: number;
+    convertedCount: number;
+    humanHandoverCount: number;
+    byCategory: Record<EnquiryCategory, number>;
+  };
+}
+
+export interface WhatsappLeadReports {
+  days: number | 'all';
+  total: number;
+  byCategory: Record<EnquiryCategory, number>;
+  byStatus: Record<WhatsappLeadStatus, number>;
+  conversionRate: number;
+  broadcastingConversionRate: number;
+  coursesConversionRate: number;
+  pendingFollowUps: number;
+  overdueFollowUps: number;
+  humanSupportRequests: number;
+  unresponsiveCount: number;
+  avgFirstResponseMinutes: number | null;
+  dailyTrend: Array<{
+    date: string;
+    total: number;
+    broadcasting: number;
+    courses: number;
+    general: number;
+    converted: number;
+  }>;
+  employees: Array<{
+    id: string;
+    name: string;
+    assigned: number;
+    converted: number;
+    pendingFollowUp: number;
+    inProgress: number;
+  }>;
+  courseInterests: Array<{ name: string; count: number }>;
+  eventTypes: Array<{ name: string; count: number }>;
+}
+
+export interface WhatsappAutomationConfig {
+  botEnabled: boolean;
+  courseUrl: string;
+  masterClassUrl: string;
+  broadcastingDept: string;
+  coursesDept: string;
+  generalDept: string;
+  supportTimezone: string;
+  supportStartTime: string;
+  supportEndTime: string;
+  supportWorkingDays: number[];
+}
+
+export interface WhatsappAutomationLog {
+  id: string;
+  conversationId: string | null;
+  phone: string | null;
+  eventType: string;
+  stateBefore: string | null;
+  stateAfter: string | null;
+  metaMessageId: string | null;
+  detailsJson?: Record<string, any> | null;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+export type SimulatedBotMessage =
+  | { kind: 'text'; text: string; previewUrl?: boolean }
+  | { kind: 'buttons'; bodyText: string; headerText?: string; footerText?: string; buttons: Array<{ id: string; title: string }> }
+  | {
+      kind: 'list';
+      bodyText: string;
+      headerText?: string;
+      footerText?: string;
+      buttonLabel: string;
+      sectionTitle: string;
+      rows: Array<{ id: string; title: string; description?: string }>;
+    };
+
+export interface BotSimulateResponse {
+  reset?: boolean;
+  handled?: boolean;
+  conversationId: string;
+  eventLabel?: string;
+  stateAfter: string;
+  outbound: SimulatedBotMessage[];
+  leadCode?: string;
 }

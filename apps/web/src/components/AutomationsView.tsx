@@ -76,6 +76,29 @@ export const AutomationsView: React.FC<AutomationsViewProps> = ({
         </p>
       </div>
 
+      {/* FGSN 24/7 Welcome & Lead Generation Bot */}
+      <section className="wa-au-card" aria-labelledby="au-fgsn-bot" style={{ borderLeft: '4px solid #00a884' }}>
+        <div className="wa-au-card-head" style={{ flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <h3 className="wa-au-h" id="au-fgsn-bot">
+              FGSN 24/7 Welcome, Broadcasting &amp; Courses Assistant
+            </h3>
+            <p className="wa-au-sub">
+              Automatically greets every incoming WhatsApp message, qualifies Broadcasting &amp; Media Production enquiries,
+              shares FGSN Learn Course &amp; Master Class links, captures General Enquiries, and routes Human Support
+              requests (Mon–Sat, 10:00 AM – 6:00 PM IST).
+            </p>
+          </div>
+          {onNavigate && (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="wa-bc-primary" onClick={() => onNavigate('enquiries')}>
+                Open WhatsApp Enquiries &amp; Bot Settings
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
       {/* 1. The idea, in plain words */}
       <section className="wa-au-card" aria-labelledby="au-how">
         <h3 className="wa-au-h" id="au-how">What is an automation?</h3>

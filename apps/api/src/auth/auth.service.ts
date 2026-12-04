@@ -82,6 +82,7 @@ export class AuthService implements OnModuleInit {
         name: user.name,
         role: user.role,
         isSuperAdmin: user.isSuperAdmin,
+        department: user.department,
       },
     };
   }
@@ -95,6 +96,7 @@ export class AuthService implements OnModuleInit {
         name: true,
         role: true,
         isSuperAdmin: true,
+        department: true,
         status: true,
         createdAt: true,
       },
@@ -222,10 +224,34 @@ export class AuthService implements OnModuleInit {
         name: true,
         role: true,
         isSuperAdmin: true,
+        department: true,
         createdAt: true,
       },
       orderBy: { createdAt: 'asc' },
     });
+  }
+
+  async updateTeamMemberDepartment(targetUserId: string, department: string | null, requesterId: string) {
+    const requester = await this.requireAdmin(requesterId);
+    const target = await this.prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!target) throw new NotFoundException('Team member not found');
+
+    const cleaned = department && department.trim() && department.trim() !== 'ALL' ? department.trim() : null;
+    const updated = await this.prisma.user.update({
+      where: { id: targetUserId },
+      data: { department: cleaned },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        isSuperAdmin: true,
+        department: true,
+        createdAt: true,
+      },
+    });
+    await this.audit(requester, 'MEMBER_DEPARTMENT_UPDATED', { userId: target.id, department: cleaned });
+    return updated;
   }
 
   async deleteTeamMember(targetUserId: string, requesterId: string) {

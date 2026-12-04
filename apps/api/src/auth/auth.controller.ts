@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   Post,
   Req,
   UseGuards,
@@ -55,6 +56,16 @@ export class AuthController {
   @Delete('team/:id')
   deleteTeamMember(@Req() req: any, @Param('id') id: string) {
     return this.authService.deleteTeamMember(id, req.user.userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('team/:id/department')
+  updateDepartment(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() body: { department: string | null },
+  ) {
+    return this.authService.updateTeamMemberDepartment(id, body?.department ?? null, req.user.userId);
   }
 
   // Invites that were never accepted (pending, expired, revoked). Admins only.

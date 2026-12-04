@@ -14,6 +14,7 @@ import {
   getMetaBillingStatusApi,
   getWebhookStatusApi,
   testWebhookPingApi,
+  updateTeamMemberDepartmentApi,
 } from '../lib/api';
 
 type SettingsTab = 'team' | 'billing' | 'webhook' | 'waba';
@@ -412,6 +413,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                         <div className="wa-st-row-tags">
                           {getRoleBadge(member.role)}
+                          <select
+                            className="wa-enq-select"
+                            style={{ height: 28, fontSize: 12, padding: '0 8px' }}
+                            value={member.department || 'ALL'}
+                            onChange={async e => {
+                              const dept = e.target.value === 'ALL' ? null : e.target.value;
+                              try {
+                                await updateTeamMemberDepartmentApi(member.id, dept);
+                                await loadTeam();
+                              } catch (err: any) {
+                                alert(err?.message || 'Could not update department.');
+                              }
+                            }}
+                            title="Assign FGSN department"
+                          >
+                            <option value="ALL">All Departments</option>
+                            <option value="Broadcasting Team">Broadcasting Team</option>
+                            <option value="FGSN Learn Team">FGSN Learn Team</option>
+                            <option value="General Support">General Support</option>
+                          </select>
                           <span className="wa-bc-status tone-done"><span className="wa-bc-status-dot" />Active</span>
                         </div>
                         {!isSelf && !member.isSuperAdmin && (

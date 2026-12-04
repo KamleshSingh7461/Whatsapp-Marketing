@@ -367,22 +367,79 @@ export class WhatsappIntegrationService {
     return this.getMediaStream(mediaId);
   }
 
-  async sendTextMessage(dto: { to: string; text: string }) {
+  private formatRecipient(to: string): { formattedTo: string; selfError?: string } {
+    let formattedTo = String(to || '').replace(/[^\d]/g, '');
+    if (formattedTo.length === 10) {
+      formattedTo = '91' + formattedTo;
+    }
+    if (formattedTo === '918655851749') {
+      return {
+        formattedTo,
+        selfError: 'Meta API restriction: Cannot send a message to your own WABA sender number (+91 86558 51749). Please enter a customer or team member recipient number.',
+      };
+    }
+    return { formattedTo };
+  }
+
+  private async postMetaMessagePayload(payload: Record<string, any>, label: string) {
     const phoneNumberId = this.config.get<string>('META_PHONE_NUMBER_ID') || '1268849126320372';
     const systemToken = this.config.get<string>('META_SYSTEM_USER_TOKEN');
     const apiVersion = this.config.get<string>('META_GRAPH_API_VERSION') || 'v21.0';
 
-    let formattedTo = dto.to.replace(/[^\d]/g, '');
-    if (formattedTo.length === 10) {
-      formattedTo = '91' + formattedTo;
+    if (!systemToken) {
+      return { success: false, error: 'META_SYSTEM_USER_TOKEN is not configured' };
     }
 
-    if (formattedTo === '918655851749') {
-      return {
-        success: false,
-        error: 'Meta API restriction: Cannot send a message to your own WABA sender number (+91 86558 51749). Please enter a customer or team member recipient number.',
-      };
+    const url = `https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`;
+    const maxAttempts = 3;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${systemToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
+
+        const responseText = await res.text();
+        let data: any = {};
+        try { data = JSON.parse(responseText); } catch (e) {}
+
+        if (res.ok) {
+          const msgId = data.messages?.[0]?.id || `wmid.${Date.now()}`;
+          this.logger.log(`${label} delivered via Meta! WAMID: ${msgId}`);
+          return { success: true, messageId: msgId, metaResponse: data };
+        }
+
+        const retryable = res.status === 429 || res.status >= 500;
+        if (retryable && attempt < maxAttempts) {
+          this.logger.warn(`${label} transient Meta error (${res.status}), retrying (${attempt}/${maxAttempts})...`);
+          await new Promise(r => setTimeout(r, attempt * 500));
+          continue;
+        }
+
+        this.logger.error(`${label} failed (${res.status}): ${responseText}`);
+        return { success: false, error: data.error?.message || `Meta API error ${res.status}`, metaResponse: data };
+      } catch (err: any) {
+        if (attempt < maxAttempts) {
+          this.logger.warn(`${label} network error (${err.message}), retrying (${attempt}/${maxAttempts})...`);
+          await new Promise(r => setTimeout(r, attempt * 500));
+          continue;
+        }
+        this.logger.error(`${label} exception: ${err.message}`);
+        return { success: false, error: err.message };
+      }
     }
+
+    return { success: false, error: `${label} failed after retries` };
+  }
+
+  async sendTextMessage(dto: { to: string; text: string; previewUrl?: boolean }) {
+    const { formattedTo, selfError } = this.formatRecipient(dto.to);
+    if (selfError) return { success: false, error: selfError };
 
     const payload = {
       messaging_product: 'whatsapp',
@@ -390,39 +447,101 @@ export class WhatsappIntegrationService {
       to: formattedTo,
       type: 'text',
       text: {
-        preview_url: false,
+        preview_url: !!dto.previewUrl,
         body: dto.text,
       },
     };
 
     this.logger.log(`Submitting direct text message to +${formattedTo}...`);
+    return this.postMetaMessagePayload(payload, `Direct text to +${formattedTo}`);
+  }
 
-    try {
-      const res = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${systemToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
+  /**
+   * Sends a WhatsApp Cloud API interactive reply-button message (up to 3 buttons, max 20 chars per title).
+   */
+  async sendInteractiveButtons(dto: {
+    to: string;
+    bodyText: string;
+    headerText?: string;
+    footerText?: string;
+    buttons: Array<{ id: string; title: string }>;
+  }) {
+    const { formattedTo, selfError } = this.formatRecipient(dto.to);
+    if (selfError) return { success: false, error: selfError };
 
-      const responseText = await res.text();
-      let data: any = {};
-      try { data = JSON.parse(responseText); } catch (e) {}
+    const interactive: any = {
+      type: 'button',
+      body: { text: dto.bodyText.slice(0, 1024) },
+      action: {
+        buttons: dto.buttons.slice(0, 3).map(b => ({
+          type: 'reply',
+          reply: {
+            id: b.id.slice(0, 256),
+            title: b.title.slice(0, 20),
+          },
+        })),
+      },
+    };
+    if (dto.headerText) interactive.header = { type: 'text', text: dto.headerText.slice(0, 60) };
+    if (dto.footerText) interactive.footer = { text: dto.footerText.slice(0, 60) };
 
-      if (!res.ok) {
-        this.logger.error(`Meta direct text send failed (${res.status}): ${responseText}`);
-        return { success: false, error: data.error?.message || `Meta API error ${res.status}`, metaResponse: data };
-      }
+    const payload = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: formattedTo,
+      type: 'interactive',
+      interactive,
+    };
 
-      const msgId = data.messages?.[0]?.id || `wmid.${Date.now()}`;
-      this.logger.log(`Direct text message delivered via Meta! WAMID: ${msgId}`);
-      return { success: true, messageId: msgId, metaResponse: data };
-    } catch (err: any) {
-      this.logger.error(`Meta direct text exception: ${err.message}`);
-      return { success: false, error: err.message };
-    }
+    this.logger.log(`Submitting interactive buttons to +${formattedTo}...`);
+    return this.postMetaMessagePayload(payload, `Interactive buttons to +${formattedTo}`);
+  }
+
+  /**
+   * Sends a WhatsApp Cloud API interactive list message (up to 10 rows, max 24 chars title, 72 chars description).
+   */
+  async sendInteractiveList(dto: {
+    to: string;
+    bodyText: string;
+    headerText?: string;
+    footerText?: string;
+    buttonLabel: string;
+    sectionTitle?: string;
+    rows: Array<{ id: string; title: string; description?: string }>;
+  }) {
+    const { formattedTo, selfError } = this.formatRecipient(dto.to);
+    if (selfError) return { success: false, error: selfError };
+
+    const interactive: any = {
+      type: 'list',
+      body: { text: dto.bodyText.slice(0, 1024) },
+      action: {
+        button: (dto.buttonLabel || 'Select Option').slice(0, 20),
+        sections: [
+          {
+            title: (dto.sectionTitle || 'Options').slice(0, 24),
+            rows: dto.rows.slice(0, 10).map(r => ({
+              id: r.id.slice(0, 200),
+              title: r.title.slice(0, 24),
+              ...(r.description ? { description: r.description.slice(0, 72) } : {}),
+            })),
+          },
+        ],
+      },
+    };
+    if (dto.headerText) interactive.header = { type: 'text', text: dto.headerText.slice(0, 60) };
+    if (dto.footerText) interactive.footer = { text: dto.footerText.slice(0, 60) };
+
+    const payload = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: formattedTo,
+      type: 'interactive',
+      interactive,
+    };
+
+    this.logger.log(`Submitting interactive list to +${formattedTo}...`);
+    return this.postMetaMessagePayload(payload, `Interactive list to +${formattedTo}`);
   }
 
   private async subscribeToWebhooks(wabaId: string, businessToken: string): Promise<void> {
@@ -583,6 +702,12 @@ export class WhatsappIntegrationService {
           assignedAgent: attrs.assignedAgent || 'Unassigned',
           status: attrs.status || 'OPEN',
           windowExpiresAt: c.windowExpiresAt ? c.windowExpiresAt.toISOString() : undefined,
+          botState: c.botState,
+          botCategory: c.botCategory,
+          botPaused: c.botPaused,
+          humanHandover: c.humanHandover,
+          handoverDepartment: c.handoverDepartment,
+          activeLeadId: c.activeLeadId,
         });
       }
 

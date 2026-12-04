@@ -49,6 +49,12 @@ export class InboxService {
             unreadCount: 0,
             assignedAgent: attrs.assignedAgent || 'Unassigned',
             status: attrs.status || 'OPEN',
+            botState: c.botState,
+            botCategory: c.botCategory,
+            botPaused: c.botPaused,
+            humanHandover: c.humanHandover,
+            handoverDepartment: c.handoverDepartment,
+            activeLeadId: c.activeLeadId,
             lastMessage: c.messages[0] ? {
               id: c.messages[0].id,
               conversationId: c.id,
@@ -133,6 +139,20 @@ export class InboxService {
             },
           },
         });
+      }
+
+      // Closing/resolving a conversation allows the automated FGSN bot to resume on future enquiries
+      if (status === 'RESOLVED' && conv) {
+        await this.prisma.conversation
+          .update({
+            where: { id: conv.id },
+            data: {
+              botPaused: false,
+              humanHandover: false,
+              botState: 'COMPLETED',
+            },
+          })
+          .catch(() => null);
       }
 
       return { success: true, status };
@@ -356,13 +376,24 @@ export class InboxService {
         },
       });
 
+      const isHumanOutbound = dto.direction === 'OUTBOUND' && !dto.isInternalNote && !!author?.id;
       await this.prisma.conversation.update({
         where: { id: conv.id },
         data: {
           updatedAt: new Date(),
           windowExpiresAt: new Date(Date.now() + 24 * 3600000),
+          ...(isHumanOutbound ? { botPaused: true } : {}),
         },
       }).catch(() => null);
+
+      if (isHumanOutbound && conv.activeLeadId) {
+        await this.prisma.whatsappLead
+          .updateMany({
+            where: { id: conv.activeLeadId, firstResponseAt: null },
+            data: { firstResponseAt: new Date() },
+          })
+          .catch(() => null);
+      }
 
       return {
         id: msg.id,

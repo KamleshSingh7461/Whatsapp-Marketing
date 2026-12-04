@@ -6,6 +6,7 @@ import { TabType } from './Sidebar';
 // Titles match the sidebar labels so a page is called the same thing everywhere.
 const TAB_TITLES: Record<TabType, { title: string; subtitle: string }> = {
   inbox: { title: 'Chats', subtitle: 'Customer conversations' },
+  enquiries: { title: 'WhatsApp Enquiries', subtitle: 'Automated lead generation, assignments & support handover' },
   campaigns: { title: 'Broadcasts', subtitle: 'Send approved messages to many customers' },
   templates: { title: 'Templates', subtitle: 'Message formats approved by Meta' },
   contacts: { title: 'Contacts & CRM', subtitle: 'Your customers and their permissions' },

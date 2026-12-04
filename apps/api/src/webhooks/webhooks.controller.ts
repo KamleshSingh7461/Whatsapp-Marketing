@@ -39,7 +39,10 @@ export class WebhooksController {
   @UseGuards(WebhookSignatureGuard)
   async receive(@Req() req: any, @Body() body: any) {
     const payload = (req && req.body && Object.keys(req.body).length > 0) ? req.body : body;
-    await this.webhooks.handleIncoming(payload);
+    // Acknowledge quickly so Meta does not retry the webhook during async processing
+    setImmediate(() => {
+      this.webhooks.handleIncoming(payload).catch(() => null);
+    });
     return { received: true };
   }
 

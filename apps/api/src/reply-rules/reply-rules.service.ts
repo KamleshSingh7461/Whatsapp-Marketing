@@ -93,26 +93,26 @@ export class ReplyRulesService {
    * active rule covers. Safe to call twice for the same message (Meta retries webhooks): the first call records
    * the tap, tags the contact and sends the reply; later calls find the record and stop.
    */
-  async handleInbound(args: { message: any; contactId: string; phone: string; conversationId: string }) {
+  async handleInbound(args: { message: any; contactId: string; phone: string; conversationId: string }): Promise<boolean> {
     const tap = extractButtonTap(args.message);
-    if (!tap) return;
+    if (!tap) return false;
 
     const wamid = typeof args.message?.id === 'string' ? args.message.id : '';
     if (!wamid) {
       this.logger.warn('Button tap without a message id was ignored (cannot be de-duplicated).');
-      return;
+      return false;
     }
 
     const active = await this.prisma.replyRule.findMany({ where: { active: true } });
-    if (active.length === 0) return;
+    if (active.length === 0) return false;
 
     // Cheap check first, so an unrelated tap (for example an unsubscribe button) costs no template lookups.
     const forThisButton = active.filter(r => buttonMatches(r, tap.labels));
-    if (forThisButton.length === 0) return;
+    if (forThisButton.length === 0) return false;
 
     const templateName = await this.resolveTemplateName(tap.contextMessageId, args.phone, args.conversationId);
     const matched = pickMatchingRules(forThisButton, templateName, tap.labels);
-    if (matched.length === 0) return;
+    if (matched.length === 0) return false;
 
     const tapped = tap.labels[0];
     const recorded: RuleLike[] = [];
@@ -133,7 +133,7 @@ export class ReplyRulesService {
         throw e;
       }
     }
-    if (recorded.length === 0) return;
+    if (recorded.length === 0) return true;
 
     const contact = await this.prisma.contact.findUnique({ where: { id: args.contactId }, select: { tags: true } });
     const tags = mergeTags(contact?.tags, recorded.flatMap(r => r.tags));
@@ -147,6 +147,7 @@ export class ReplyRulesService {
     this.logger.log(
       `Button "${tapped}" from +${args.phone} (template: ${templateName ?? 'unknown'}) handled by ${recorded.length} rule(s).`,
     );
+    return true;
   }
 
   // ------------------------------------------------------------------ helpers

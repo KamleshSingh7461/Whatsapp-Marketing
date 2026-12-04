@@ -62,6 +62,10 @@ interface InboxViewProps {
   onStartNewChat?: (phone: string, name?: string, text?: string, templateName?: string, tags?: string[]) => Promise<string | void>;
   onMarkConversationRead?: (convId: string) => void;
   onToggleMobileSidebar?: () => void;
+  initialConvId?: string | null;
+  onHandoverConversation?: (convId: string) => void;
+  onResumeBot?: (convId: string) => void;
+  onOpenEnquiries?: () => void;
 }
 
 const CANNED_RESPONSES = [
@@ -300,9 +304,20 @@ export const InboxView: React.FC<InboxViewProps> = ({
   onStartNewChat,
   onMarkConversationRead,
   onToggleMobileSidebar,
+  initialConvId,
+  onHandoverConversation,
+  onResumeBot,
+  onOpenEnquiries,
 }) => {
   const [mobileView, setMobileView] = useState<'list' | 'chat' | 'crm'>('list');
-  const [selectedConvId, setSelectedConvId] = useState<string>(conversations[0]?.id || '');
+  const [selectedConvId, setSelectedConvId] = useState<string>(initialConvId || conversations[0]?.id || '');
+
+  useEffect(() => {
+    if (initialConvId) {
+      setSelectedConvId(initialConvId);
+      setMobileView('chat');
+    }
+  }, [initialConvId]);
   const [inputText, setInputText] = useState('');
   const [isNoteMode, setIsNoteMode] = useState(false);
   const [showCanned, setShowCanned] = useState(false);
@@ -1075,6 +1090,12 @@ export const InboxView: React.FC<InboxViewProps> = ({
                         <span>{stripWaFormatting(conv.lastMessage?.content || '') || 'Started conversation'}</span>
                       </div>
 
+                      {conv.humanHandover && (
+                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 6px', borderRadius: 999, background: '#fff4d6', color: '#a86400', marginRight: 4, flexShrink: 0 }}>
+                          Human
+                        </span>
+                      )}
+
                       {conv.unreadCount > 0 && !isSelected && (
                         <span className="wa-unread-badge">{conv.unreadCount}</span>
                       )}
@@ -1180,6 +1201,41 @@ export const InboxView: React.FC<InboxViewProps> = ({
               >
                 <ContactsNavIcon size={20} color={showContactInfo ? '#008069' : '#54656f'} />
               </button>
+
+              {/* Bot Handover Toggle (Take Over / Resume Bot) */}
+              {activeConversation.botPaused ? (
+                <button
+                  className="wa-chip"
+                  style={{
+                    height: 28,
+                    fontSize: 12,
+                    padding: '0 10px',
+                    background: '#fff4d6',
+                    color: '#a86400',
+                  }}
+                  onClick={() => onResumeBot && onResumeBot(activeConversation.id)}
+                  title="Hand back to automated FGSN bot"
+                  type="button"
+                >
+                  {activeConversation.humanHandover ? 'Human Support · Resume Bot' : 'Bot Paused · Resume'}
+                </button>
+              ) : (
+                <button
+                  className="wa-chip hide-on-compact"
+                  style={{
+                    height: 28,
+                    fontSize: 12,
+                    padding: '0 10px',
+                    background: '#eef0f2',
+                    color: '#3b4a54',
+                  }}
+                  onClick={() => onHandoverConversation && onHandoverConversation(activeConversation.id)}
+                  title="Pause automated FGSN bot and take over"
+                  type="button"
+                >
+                  Take Over
+                </button>
+              )}
 
               {/* Status Toggle (Resolve / Reopen) */}
               <button
@@ -1724,6 +1780,38 @@ export const InboxView: React.FC<InboxViewProps> = ({
                 <p className="wa-crm-rest-text">
                   {metaBlockReason(contactRest)}. Broadcasts leave them out until {formatBlockUntil(contactRest)}. Normal replies here still work once they have messaged you.
                 </p>
+              </div>
+            )}
+
+            {/* FGSN Automation & Lead Status */}
+            {(activeConversation.botState || activeConversation.handoverDepartment || activeConversation.activeLeadId) && (
+              <div className="wa-crm-card">
+                <span className="wa-crm-card-title">FGSN Automation</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+                  <div>
+                    Bot status:{' '}
+                    <strong>
+                      {activeConversation.botPaused
+                        ? activeConversation.humanHandover
+                          ? 'Human Support Required (Bot Paused)'
+                          : 'Paused (Staff Handling)'
+                        : `Active (${activeConversation.botState || 'IDLE'})`}
+                    </strong>
+                  </div>
+                  {activeConversation.handoverDepartment && (
+                    <div>Department: <strong>{activeConversation.handoverDepartment}</strong></div>
+                  )}
+                  {onOpenEnquiries && (
+                    <button
+                      type="button"
+                      className="wa-crm-msg-btn"
+                      style={{ marginTop: 4 }}
+                      onClick={onOpenEnquiries}
+                    >
+                      <span>Open WhatsApp Enquiries</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 

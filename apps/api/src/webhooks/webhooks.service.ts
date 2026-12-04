@@ -6,6 +6,7 @@ import { BroadcastChatService } from '../campaigns/broadcast-chat.service';
 import { ReplyRulesService } from '../reply-rules/reply-rules.service';
 import { DeliveryBlocksService } from '../delivery-blocks/delivery-blocks.service';
 import { inboundFallbackText, inboundMediaOf } from '../inbox/message-view.logic';
+import { BotEngineService } from '../leads/bot-engine.service';
 
 const SESSION_WINDOW_HOURS = 24;
 
@@ -18,6 +19,7 @@ const SESSION_WINDOW_HOURS = 24;
 @Injectable()
 export class WebhooksService {
   private readonly logger = new Logger(WebhooksService.name);
+  private readonly processingWamids = new Set<string>();
 
   constructor(
     private prisma: PrismaService,
@@ -25,6 +27,7 @@ export class WebhooksService {
     private replyRules: ReplyRulesService,
     private deliveryBlocks: DeliveryBlocksService,
     private broadcastChat: BroadcastChatService,
+    private botEngine: BotEngineService,
   ) {}
 
   async handleIncoming(payload: any): Promise<void> {
@@ -56,6 +59,31 @@ export class WebhooksService {
   }
 
   private async recordInboundMessage(message: any, contactsList: any[] = []) {
+    const wamid = typeof message?.id === 'string' ? message.id : '';
+    if (wamid) {
+      if (this.processingWamids.has(wamid)) {
+        this.logger.debug(`In-flight duplicate webhook message ${wamid} ignored.`);
+        return;
+      }
+      this.processingWamids.add(wamid);
+      const existingMsg = await this.prisma.message
+        .findFirst({ where: { metaMessageId: wamid }, select: { id: true } })
+        .catch(() => null);
+      if (existingMsg) {
+        this.processingWamids.delete(wamid);
+        this.logger.debug(`Duplicate webhook message ${wamid} already recorded, skipping.`);
+        return;
+      }
+    }
+
+    try {
+      await this.processInboundMessage(message, contactsList);
+    } finally {
+      if (wamid) this.processingWamids.delete(wamid);
+    }
+  }
+
+  private async processInboundMessage(message: any, contactsList: any[] = []) {
     const rawFrom = String(message.from || '').replace(/[^0-9]/g, '');
     if (!rawFrom) return;
     const phone = rawFrom.length === 10 ? '91' + rawFrom : rawFrom;
@@ -176,8 +204,9 @@ export class WebhooksService {
     // A customer tapping a button on one of our templates: apply any matching reply rule (tag the contact,
     // send the automatic reply, record them for the call sheet). Rules are set up on the Automations page.
     // Kept in its own try/catch so a problem here can never stop the message above from being recorded.
+    let handledByReplyRule = false;
     try {
-      await this.replyRules.handleInbound({
+      handledByReplyRule = await this.replyRules.handleInbound({
         message,
         contactId: contact.id,
         phone,
@@ -185,6 +214,20 @@ export class WebhooksService {
       });
     } catch (e: any) {
       this.logger.warn(`Reply rules could not process message ${message.id}: ${e?.message ?? e}`);
+    }
+
+    // FGSN Automated Welcome, Broadcasting, Courses, General & Human Handover Flow
+    if (!handledByReplyRule) {
+      try {
+        await this.botEngine.handleInbound({
+          message,
+          contactId: contact.id,
+          phone,
+          conversationId: conversation.id,
+        });
+      } catch (e: any) {
+        this.logger.warn(`Bot engine could not process message ${message.id}: ${e?.message ?? e}`);
+      }
     }
   }
 

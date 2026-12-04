@@ -13,10 +13,10 @@ import { TabType } from '../components/Sidebar';
  */
 
 export const ROLE_ALLOWED_TABS: Record<Role, TabType[]> = {
-  ADMIN: ['analytics', 'inbox', 'automations', 'calls', 'campaigns', 'templates', 'contacts', 'settings'],
-  MARKETER: ['analytics', 'inbox', 'automations', 'calls', 'campaigns', 'templates', 'contacts'],
-  AGENT: ['inbox', 'calls'],
-  VIEWER: ['analytics', 'inbox', 'campaigns', 'templates', 'contacts'],
+  ADMIN: ['analytics', 'inbox', 'enquiries', 'automations', 'calls', 'campaigns', 'templates', 'contacts', 'settings'],
+  MARKETER: ['analytics', 'inbox', 'enquiries', 'automations', 'calls', 'campaigns', 'templates', 'contacts'],
+  AGENT: ['inbox', 'enquiries', 'calls'],
+  VIEWER: ['analytics', 'inbox', 'enquiries', 'campaigns', 'templates', 'contacts'],
 };
 
 export function canAccessTab(role: Role | undefined | null, tab: TabType): boolean {
@@ -71,4 +71,16 @@ export function canManageContacts(role: Role | undefined | null): boolean {
 
 export function canSendMessages(role: Role | undefined | null): boolean {
   return role === 'ADMIN' || role === 'MARKETER' || role === 'AGENT';
+}
+
+export function canSeeEnquiryReports(role: Role | undefined | null): boolean {
+  return role === 'ADMIN' || role === 'MARKETER' || role === 'VIEWER';
+}
+
+export function canAssignEnquiries(role: Role | undefined | null): boolean {
+  return role === 'ADMIN' || role === 'MARKETER';
+}
+
+export function canManageBotConfig(role: Role | undefined | null): boolean {
+  return role === 'ADMIN' || role === 'MARKETER';
 }

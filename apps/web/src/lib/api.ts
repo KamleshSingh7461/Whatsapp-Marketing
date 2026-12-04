@@ -411,3 +411,108 @@ export async function getCallLeadHistoryApi(id: string) {
 export async function getCallOverviewApi(days: number) {
   return apiFetch<import('../types').CallOverview>(`/call-leads/overview?days=${days}`);
 }
+
+// =========================================================================
+// FGSN WhatsApp Lead Management, Handover & Bot Automation APIs
+// =========================================================================
+
+export async function updateTeamMemberDepartmentApi(userId: string, department: string | null) {
+  return apiFetch<import('../types').User>(`/auth/team/${encodeURIComponent(userId)}/department`, {
+    method: 'PATCH',
+    body: JSON.stringify({ department }),
+  });
+}
+
+export async function getWhatsappLeadsApi(params: Record<string, string | undefined> = {}) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== '') qs.set(k, v);
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return apiFetch<import('../types').WhatsappLeadsResponse>(`/whatsapp/leads${suffix}`);
+}
+
+export async function getWhatsappLeadDetailApi(id: string) {
+  return apiFetch<{
+    lead: import('../types').WhatsappLead & { history: import('../types').WhatsappLeadHistoryEntry[] };
+    messages: import('../types').Message[];
+  }>(`/whatsapp/leads/${encodeURIComponent(id)}`);
+}
+
+export async function updateWhatsappLeadApi(id: string, patch: Record<string, any>) {
+  return apiFetch<import('../types').WhatsappLead>(`/whatsapp/leads/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+}
+
+export async function replyToWhatsappLeadApi(id: string, text: string) {
+  return apiFetch<{ success: boolean; error?: string; message: import('../types').Message }>(
+    `/whatsapp/leads/${encodeURIComponent(id)}/reply`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    },
+  );
+}
+
+export async function assignWhatsappLeadApi(body: { leadId: string; userId?: string | null; department?: string }) {
+  return apiFetch<import('../types').WhatsappLead>('/whatsapp/assign', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function getWhatsappLeadReportsApi(days: number | 'all' = 30) {
+  return apiFetch<import('../types').WhatsappLeadReports>(`/whatsapp/leads/reports?days=${days}`);
+}
+
+export async function handoverConversationApi(
+  conversationId: string,
+  body: { department?: string; reason?: string } = {},
+) {
+  return apiFetch<{ success: boolean; botPaused: boolean; humanHandover: boolean; handoverDepartment: string }>(
+    `/whatsapp/conversations/${encodeURIComponent(conversationId)}/handover`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export async function resumeBotConversationApi(conversationId: string) {
+  return apiFetch<{ success: boolean; botPaused: boolean; humanHandover: boolean; botState: string }>(
+    `/whatsapp/conversations/${encodeURIComponent(conversationId)}/resume-bot`,
+    {
+      method: 'POST',
+    },
+  );
+}
+
+export async function getAutomationConfigApi() {
+  return apiFetch<import('../types').WhatsappAutomationConfig>('/whatsapp/automation-config');
+}
+
+export async function updateAutomationConfigApi(patch: Partial<import('../types').WhatsappAutomationConfig>) {
+  return apiFetch<import('../types').WhatsappAutomationConfig>('/whatsapp/automation-config', {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+}
+
+export async function getAutomationLogsApi(limit = 50) {
+  return apiFetch<import('../types').WhatsappAutomationLog[]>(`/whatsapp/automation-logs?limit=${limit}`);
+}
+
+export async function simulateBotApi(body: {
+  phone: string;
+  text?: string;
+  interactiveId?: string;
+  interactiveTitle?: string;
+  reset?: boolean;
+}) {
+  return apiFetch<import('../types').BotSimulateResponse>('/whatsapp/simulate-bot', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}

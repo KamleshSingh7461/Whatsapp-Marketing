@@ -14,15 +14,17 @@ import {
   AnalyticsNavIcon,
   SettingsNavIcon,
   LockIcon,
+  EnquiriesNavIcon,
 } from './WhatsAppIcons';
 
-export type TabType = 'analytics' | 'inbox' | 'automations' | 'calls' | 'campaigns' | 'templates' | 'contacts' | 'settings';
+export type TabType = 'analytics' | 'inbox' | 'enquiries' | 'automations' | 'calls' | 'campaigns' | 'templates' | 'contacts' | 'settings';
 
 interface SidebarProps {
   activeTab: TabType;
   setActiveTab: (tab: TabType) => void;
   status: WhatsappStatus | null;
   unreadCount: number;
+  enquiriesBadgeCount?: number;
   user?: User | null;
   isOpenMobile?: boolean;
   onCloseMobile?: () => void;
@@ -34,6 +36,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setActiveTab,
   status,
   unreadCount,
+  enquiriesBadgeCount = 0,
   user,
   isOpenMobile = false,
   onCloseMobile,
@@ -136,6 +139,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <ChatsNavIcon size={20} color={activeTab === 'inbox' ? '#008069' : '#54656f'} />
               <span>Chats</span>
               {unreadCount > 0 && <span className="wa-nav-badge">{unreadCount}</span>}
+            </button>
+          )}
+
+          {/* WhatsApp Enquiries & Lead Management */}
+          {canAccessTab(role, 'enquiries') && (
+            <button
+              className={`wa-nav-item ${activeTab === 'enquiries' ? 'active' : ''}`}
+              onClick={() => handleSelectTab('enquiries')}
+              type="button"
+            >
+              <EnquiriesNavIcon size={20} color={activeTab === 'enquiries' ? '#008069' : '#54656f'} />
+              <span>WhatsApp Enquiries</span>
+              {enquiriesBadgeCount > 0 && <span className="wa-nav-badge">{enquiriesBadgeCount}</span>}
             </button>
           )}
 

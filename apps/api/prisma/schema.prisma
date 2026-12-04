@@ -89,6 +89,7 @@ model User {
   name         String
   role         Role
   isSuperAdmin Boolean  @default(false)
+  department   String?  // "Broadcasting Team" | "FGSN Learn Team" | "General Support"
   status       String   @default("ACTIVE")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -172,17 +173,29 @@ model Contact {
   conversations Conversation[]
   replyLeads    ReplyLead[]
   callLeads     CallLead[]
+  whatsappLeads WhatsappLead[]
 }
 
 model Conversation {
-  id              String    @id @default(cuid())
-  contact         Contact   @relation(fields: [contactId], references: [id])
-  contactId       String
-  windowExpiresAt DateTime? // end of the current 24h free-form session window
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id                  String    @id @default(cuid())
+  contact             Contact   @relation(fields: [contactId], references: [id])
+  contactId           String
+  windowExpiresAt     DateTime? // end of the current 24h free-form session window
+  botState            String    @default("IDLE")
+  botCategory         String?
+  botDataJson         Json?
+  botPaused           Boolean   @default(false)
+  humanHandover       Boolean   @default(false)
+  handoverDepartment  String?
+  handoverRequestedAt DateTime?
+  lastCustomerMsgAt   DateTime?
+  lastBotMsgAt        DateTime?
+  activeLeadId        String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  messages Message[]
+  messages      Message[]
+  whatsappLeads WhatsappLead[]
 
   @@index([contactId])
 }
@@ -359,4 +372,129 @@ model AuditLogEntry {
   createdAt    DateTime @default(now())
 
   @@index([actorId])
+}
+
+// =========================================================================
+// FGSN WhatsApp Automated Lead Generation & Customer Support CRM
+// =========================================================================
+
+enum EnquiryCategory {
+  BROADCASTING
+  COURSES
+  GENERAL
+}
+
+enum LeadStatus {
+  NEW
+  ASSIGNED
+  CONTACTED
+  IN_DISCUSSION
+  FOLLOW_UP_REQUIRED
+  CONVERTED
+  CLOSED_NOT_INTERESTED
+  UNRESPONSIVE
+}
+
+model LeadSequence {
+  prefix    String @id
+  lastValue Int    @default(0)
+}
+
+model WhatsappAutomationConfig {
+  id                 String   @id @default("default")
+  botEnabled         Boolean  @default(true)
+  courseUrl          String   @default("")
+  masterClassUrl     String   @default("")
+  broadcastingDept   String   @default("Broadcasting Team")
+  coursesDept        String   @default("FGSN Learn Team")
+  generalDept        String   @default("General Support")
+  supportTimezone    String   @default("Asia/Kolkata")
+  supportStartTime   String   @default("10:00")
+  supportEndTime     String   @default("18:00")
+  supportWorkingDays Int[]    @default([1, 2, 3, 4, 5, 6])
+  updatedAt          DateTime @updatedAt
+}
+
+model WhatsappLead {
+  id                  String          @id @default(cuid())
+  leadCode            String          @unique
+  contact             Contact         @relation(fields: [contactId], references: [id])
+  contactId           String
+  conversation        Conversation    @relation(fields: [conversationId], references: [id])
+  conversationId      String
+  phone               String
+  customerName        String?
+  email               String?
+  organization        String?
+  designation         String?
+  occupation          String?
+  preferredPhone      String?
+  category            EnquiryCategory
+  department          String
+  status              LeadStatus      @default(NEW)
+  humanHandover       Boolean         @default(false)
+  outsideSupportHours Boolean         @default(false)
+  eventType           String?
+  eventName           String?
+  location            String?
+  eventDate           String?
+  eventDays           String?
+  audienceSize        String?
+  servicesRequired    String[]        @default([])
+  courseInterest      String?
+  courseAssistance    String?
+  areaOfInterest      String?
+  queryText           String?
+  rawDetailsJson      Json?
+  assignedToId        String?
+  assignedToName      String?
+  assignedAt          DateTime?
+  followUpAt          DateTime?
+  internalNotes       String?
+  firstResponseAt     DateTime?
+  source              String          @default("whatsapp")
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  history WhatsappLeadHistory[]
+
+  @@index([category, status])
+  @@index([status, createdAt])
+  @@index([assignedToId])
+  @@index([contactId])
+  @@index([conversationId])
+  @@index([followUpAt])
+}
+
+model WhatsappLeadHistory {
+  id             String      @id @default(cuid())
+  lead           WhatsappLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  leadId         String
+  action         String
+  fromStatus     LeadStatus?
+  toStatus       LeadStatus?
+  assignedToName String?
+  note           String?
+  byUserId       String?
+  byName         String
+  byRole         String?
+  createdAt      DateTime    @default(now())
+
+  @@index([leadId, createdAt])
+}
+
+model WhatsappAutomationLog {
+  id             String   @id @default(cuid())
+  conversationId String?
+  phone          String?
+  eventType      String
+  stateBefore    String?
+  stateAfter     String?
+  metaMessageId  String?
+  detailsJson    Json?
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([phone])
 }

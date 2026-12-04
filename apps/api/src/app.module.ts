@@ -13,6 +13,7 @@ import { ContactsModule } from './contacts/contacts.module';
 import { CampaignsModule } from './campaigns/campaigns.module';
 import { AutomationsModule } from './automations/automations.module';
 import { ReplyRulesModule } from './reply-rules/reply-rules.module';
+import { LeadsModule } from './leads/leads.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { ReplyRulesModule } from './reply-rules/reply-rules.module';
     CampaignsModule,
     AutomationsModule,
     ReplyRulesModule,
+    LeadsModule,
     AuthModule,
     WhatsappIntegrationModule,
     TemplatesModule,

@@ -5,9 +5,10 @@ import { WhatsappIntegrationModule } from '../whatsapp-integration/whatsapp-inte
 import { CampaignsModule } from '../campaigns/campaigns.module';
 import { ReplyRulesModule } from '../reply-rules/reply-rules.module';
 import { DeliveryBlocksService } from '../delivery-blocks/delivery-blocks.service';
+import { LeadsModule } from '../leads/leads.module';
 
 @Module({
-  imports: [WhatsappIntegrationModule, CampaignsModule, ReplyRulesModule],
+  imports: [WhatsappIntegrationModule, CampaignsModule, ReplyRulesModule, LeadsModule],
   controllers: [WebhooksController],
   providers: [WebhooksService, DeliveryBlocksService],
 })

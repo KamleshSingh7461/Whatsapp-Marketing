@@ -26,11 +26,14 @@ import {
   markConversationReadApi,
   updateConversationStatusApi,
   assignConversationAgentApi,
+  handoverConversationApi,
+  resumeBotConversationApi,
 } from './lib/api';
 import { Sidebar, TabType } from './components/Sidebar';
 import { Header } from './components/Header';
 import { AnalyticsView } from './components/AnalyticsView';
 import { InboxView } from './components/InboxView';
+import { EnquiriesView } from './components/EnquiriesView';
 import { AutomationsView } from './components/AutomationsView';
 import { CallSheetsView } from './components/CallSheetsView';
 import { CampaignsView } from './components/CampaignsView';
@@ -95,12 +98,14 @@ export function Dashboard() {
   // Navigation & Control States
   const [activeTab, setActiveTabState] = useState<TabType>(() => {
     const hash = window.location.hash.replace('#', '');
-    const validTabs: TabType[] = ['analytics', 'inbox', 'automations', 'calls', 'campaigns', 'templates', 'contacts', 'settings'];
+    const validTabs: TabType[] = ['analytics', 'inbox', 'enquiries', 'automations', 'calls', 'campaigns', 'templates', 'contacts', 'settings'];
     if (validTabs.includes(hash as TabType)) return hash as TabType;
     const saved = localStorage.getItem('fgsn_active_tab') as TabType;
     if (saved && validTabs.includes(saved)) return saved;
     return 'inbox';
   });
+  const [enquiriesBadgeCount, setEnquiriesBadgeCount] = useState<number>(0);
+  const [initialInboxConvId, setInitialInboxConvId] = useState<string | null>(null);
 
   const setActiveTab = (tab: TabType) => {
     setActiveTabState(tab);
@@ -1319,6 +1324,33 @@ export function Dashboard() {
     }
   };
 
+  const handleHandoverConversation = async (convId: string) => {
+    setConversations(prev =>
+      prev.map(c => (c.id === convId ? { ...c, botPaused: true, humanHandover: true } : c)),
+    );
+    try {
+      await handoverConversationApi(convId);
+    } catch (e) {
+      console.warn('Failed to handover conversation:', e);
+    }
+  };
+
+  const handleResumeBot = async (convId: string) => {
+    setConversations(prev =>
+      prev.map(c => (c.id === convId ? { ...c, botPaused: false, humanHandover: false } : c)),
+    );
+    try {
+      await resumeBotConversationApi(convId);
+    } catch (e) {
+      console.warn('Failed to resume bot:', e);
+    }
+  };
+
+  const handleOpenChatFromEnquiries = (convId: string) => {
+    setInitialInboxConvId(convId);
+    setActiveTab('inbox');
+  };
+
   const handleMarkConversationRead = async (convId: string) => {
     setConversations(prev =>
       prev.map(c =>
@@ -1745,6 +1777,7 @@ export function Dashboard() {
         setActiveTab={setActiveTab}
         status={computedStatus}
         unreadCount={totalUnread}
+        enquiriesBadgeCount={enquiriesBadgeCount}
         user={user}
         isOpenMobile={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
@@ -1796,6 +1829,18 @@ export function Dashboard() {
               onStartNewChat={handleStartNewChat}
               onMarkConversationRead={handleMarkConversationRead}
               onToggleMobileSidebar={() => setIsMobileSidebarOpen(prev => !prev)}
+              initialConvId={initialInboxConvId}
+              onHandoverConversation={handleHandoverConversation}
+              onResumeBot={handleResumeBot}
+              onOpenEnquiries={() => setActiveTab('enquiries')}
+            />
+          )}
+          {activeTab === 'enquiries' && canAccessTab(user.role, 'enquiries') && (
+            <EnquiriesView
+              currentUser={user}
+              teamMembers={teamMembers}
+              onOpenChat={handleOpenChatFromEnquiries}
+              onBadgeCountChange={setEnquiriesBadgeCount}
             />
           )}
           {activeTab === 'automations' && canAccessTab(user.role, 'automations') && (
