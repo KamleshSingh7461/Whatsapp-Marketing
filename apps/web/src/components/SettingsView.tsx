@@ -1,5 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { User, Role, WhatsappStatus } from '../types';
+import {
+  User,
+  Role,
+  WhatsappStatus,
+  GoogleSheetsBackupLog,
+  GoogleSheetsBackupStatus,
+  EmailBackupLog,
+  EmailBackupStatus,
+} from '../types';
 import {
   createInviteApi,
   deleteTeamMemberApi,
@@ -15,9 +23,18 @@ import {
   getWebhookStatusApi,
   testWebhookPingApi,
   updateTeamMemberDepartmentApi,
+  getGoogleSheetsBackupApi,
+  updateGoogleSheetsBackupApi,
+  createGoogleBackupSheetApi,
+  syncGoogleSheetsNowApi,
+  getGoogleSheetsBackupLogsApi,
+  getEmailBackupApi,
+  updateEmailBackupApi,
+  sendEmailBackupNowApi,
+  getEmailBackupLogsApi,
 } from '../lib/api';
 
-type SettingsTab = 'team' | 'billing' | 'webhook' | 'waba';
+type SettingsTab = 'team' | 'billing' | 'webhook' | 'waba' | 'email-backup' | 'backup';
 
 const Ico: React.FC<{ size?: number; children: React.ReactNode }> = ({ size = 18, children }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: '0 0 auto' }}>
@@ -80,11 +97,53 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [testingWebhook, setTestingWebhook] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
 
-  // Load team members, billing, and webhooks
+  // Google Sheets Backup States
+  const [backupStatus, setBackupStatus] = useState<GoogleSheetsBackupStatus | null>(null);
+  const [backupLogs, setBackupLogs] = useState<GoogleSheetsBackupLog[]>([]);
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [backupSaving, setBackupSaving] = useState(false);
+  const [backupCreating, setBackupCreating] = useState(false);
+  const [backupSyncing, setBackupSyncing] = useState(false);
+  const [backupAlert, setBackupAlert] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [bkEnabled, setBkEnabled] = useState(true);
+  const [bkServiceJson, setBkServiceJson] = useState('');
+  const [bkSpreadsheetInput, setBkSpreadsheetInput] = useState('');
+  const [bkTitle, setBkTitle] = useState('FGSN WhatsApp Contacts Backup');
+  const [bkShareEmail, setBkShareEmail] = useState('');
+  const [bkFolderId, setBkFolderId] = useState('');
+  const [bkTabName, setBkTabName] = useState('Contacts');
+  const [bkIncludeLeads, setBkIncludeLeads] = useState(true);
+  const [bkSyncTime, setBkSyncTime] = useState('02:00');
+  const [bkSyncTimezone, setBkSyncTimezone] = useState('Asia/Kolkata');
+
+  // Email SMTP Backup States
+  const [emailStatus, setEmailStatus] = useState<EmailBackupStatus | null>(null);
+  const [emailLogs, setEmailLogs] = useState<EmailBackupLog[]>([]);
+  const [emailLoading, setEmailLoading] = useState(false);
+  const [emailSaving, setEmailSaving] = useState(false);
+  const [emailSending, setEmailSending] = useState(false);
+  const [emailAlert, setEmailAlert] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [emEnabled, setEmEnabled] = useState(true);
+  const [emRecipients, setEmRecipients] = useState('');
+  const [emIncludeLeads, setEmIncludeLeads] = useState(true);
+  const [emSyncTime, setEmSyncTime] = useState('02:00');
+  const [emSyncTimezone, setEmSyncTimezone] = useState('Asia/Kolkata');
+  const [emUseCustomSmtp, setEmUseCustomSmtp] = useState(false);
+  const [emSmtpHost, setEmSmtpHost] = useState('smtp.gmail.com');
+  const [emSmtpPort, setEmSmtpPort] = useState('587');
+  const [emSmtpUser, setEmSmtpUser] = useState('');
+  const [emSmtpPass, setEmSmtpPass] = useState('');
+  const [emSmtpFrom, setEmSmtpFrom] = useState('');
+
+  // Load team members, billing, webhooks, and backup status
   useEffect(() => {
     loadTeam();
     loadBilling();
     loadWebhook();
+    if (currentUser?.role === 'ADMIN') {
+      loadBackup();
+      loadEmailBackup();
+    }
   }, []);
 
   const loadTeam = async () => {
@@ -119,6 +178,65 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setWebhookInfo(info);
     } catch {
       // Ignore
+    }
+  };
+
+  const applyBackupStatus = (status: GoogleSheetsBackupStatus) => {
+    setBackupStatus(status);
+    setBkEnabled(status.enabled);
+    setBkSpreadsheetInput(status.spreadsheetUrl || status.spreadsheetId || '');
+    setBkTitle(status.spreadsheetTitle || 'FGSN WhatsApp Contacts Backup');
+    setBkShareEmail(status.shareWithEmail || '');
+    setBkFolderId(status.driveFolderId || '');
+    setBkTabName(status.sheetTabName || 'Contacts');
+    setBkIncludeLeads(status.includeLeadsTab);
+    setBkSyncTime(status.syncTime || '02:00');
+    setBkSyncTimezone(status.syncTimezone || 'Asia/Kolkata');
+  };
+
+  const applyEmailBackupStatus = (status: EmailBackupStatus) => {
+    setEmailStatus(status);
+    setEmEnabled(status.enabled);
+    setEmRecipients(status.recipients || '');
+    setEmIncludeLeads(status.includeLeads);
+    setEmSyncTime(status.syncTime || '02:00');
+    setEmSyncTimezone(status.syncTimezone || 'Asia/Kolkata');
+    setEmUseCustomSmtp(status.useCustomSmtp);
+    setEmSmtpHost(status.smtpHost || 'smtp.gmail.com');
+    setEmSmtpPort(String(status.smtpPort || 587));
+    setEmSmtpUser(status.smtpUser || '');
+    setEmSmtpFrom(status.smtpFrom || '');
+  };
+
+  const loadEmailBackup = async () => {
+    try {
+      setEmailLoading(true);
+      const [status, logs] = await Promise.all([
+        getEmailBackupApi(),
+        getEmailBackupLogsApi(15).catch(() => []),
+      ]);
+      applyEmailBackupStatus(status);
+      setEmailLogs(logs);
+    } catch {
+      // Ignore
+    } finally {
+      setEmailLoading(false);
+    }
+  };
+
+  const loadBackup = async () => {
+    try {
+      setBackupLoading(true);
+      const [status, logs] = await Promise.all([
+        getGoogleSheetsBackupApi(),
+        getGoogleSheetsBackupLogsApi(15).catch(() => []),
+      ]);
+      applyBackupStatus(status);
+      setBackupLogs(logs);
+    } catch {
+      // Ignore
+    } finally {
+      setBackupLoading(false);
     }
   };
 
@@ -253,6 +371,147 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const handleServiceJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setBkServiceJson(text);
+      setBackupAlert({ type: 'success', text: `Loaded credentials file "${file.name}". Click Save Settings or Create New Sheet & Sync.` });
+    } catch (err: any) {
+      setBackupAlert({ type: 'error', text: err?.message || 'Could not read the selected JSON file.' });
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const saveBackupFields = async (includeSpreadsheetInput: boolean) => {
+    const updated = await updateGoogleSheetsBackupApi({
+      enabled: bkEnabled,
+      ...(bkServiceJson.trim() ? { serviceAccountJson: bkServiceJson.trim() } : {}),
+      ...(includeSpreadsheetInput ? { spreadsheetIdOrUrl: bkSpreadsheetInput.trim() } : {}),
+      spreadsheetTitle: bkTitle.trim() || 'FGSN WhatsApp Contacts Backup',
+      sheetTabName: bkTabName.trim() || 'Contacts',
+      includeLeadsTab: bkIncludeLeads,
+      shareWithEmail: bkShareEmail.trim(),
+      driveFolderId: bkFolderId.trim(),
+      syncTime: bkSyncTime,
+      syncTimezone: bkSyncTimezone,
+    });
+    if (bkServiceJson.trim()) setBkServiceJson('');
+    applyBackupStatus(updated);
+    return updated;
+  };
+
+  const handleSaveBackup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBackupSaving(true);
+    setBackupAlert(null);
+    try {
+      await saveBackupFields(true);
+      setBackupAlert({ type: 'success', text: 'Google Sheets backup settings saved.' });
+    } catch (err: any) {
+      setBackupAlert({ type: 'error', text: err?.message || 'Failed to save backup settings.' });
+    } finally {
+      setBackupSaving(false);
+    }
+  };
+
+  const handleCreateBackupSheet = async () => {
+    setBackupCreating(true);
+    setBackupAlert(null);
+    try {
+      await saveBackupFields(false);
+      const res = await createGoogleBackupSheetApi({
+        title: bkTitle.trim() || undefined,
+        shareWithEmail: bkShareEmail.trim() || undefined,
+        driveFolderId: bkFolderId.trim() || undefined,
+      });
+      applyBackupStatus(res.status);
+      const logs = await getGoogleSheetsBackupLogsApi(15).catch(() => []);
+      setBackupLogs(logs);
+      setBackupAlert({ type: 'success', text: res.message });
+    } catch (err: any) {
+      setBackupAlert({ type: 'error', text: err?.message || 'Could not create Google Sheet.' });
+      const logs = await getGoogleSheetsBackupLogsApi(15).catch(() => []);
+      setBackupLogs(logs);
+    } finally {
+      setBackupCreating(false);
+    }
+  };
+
+  const handleSyncBackupNow = async () => {
+    setBackupSyncing(true);
+    setBackupAlert(null);
+    try {
+      await saveBackupFields(true);
+      const res = await syncGoogleSheetsNowApi();
+      applyBackupStatus(res.status);
+      const logs = await getGoogleSheetsBackupLogsApi(15).catch(() => []);
+      setBackupLogs(logs);
+      setBackupAlert({ type: 'success', text: res.message });
+    } catch (err: any) {
+      setBackupAlert({ type: 'error', text: err?.message || 'Backup sync failed.' });
+      const logs = await getGoogleSheetsBackupLogsApi(15).catch(() => []);
+      setBackupLogs(logs);
+    } finally {
+      setBackupSyncing(false);
+    }
+  };
+
+  const saveEmailBackupFields = async () => {
+    const portNum = Number(emSmtpPort) || 587;
+    const updated = await updateEmailBackupApi({
+      enabled: emEnabled,
+      recipients: emRecipients,
+      includeLeads: emIncludeLeads,
+      syncTime: emSyncTime,
+      syncTimezone: emSyncTimezone,
+      useCustomSmtp: emUseCustomSmtp,
+      smtpHost: emSmtpHost,
+      smtpPort: portNum,
+      smtpUser: emSmtpUser,
+      ...(emSmtpPass.trim() ? { smtpPass: emSmtpPass.trim() } : {}),
+      smtpFrom: emSmtpFrom,
+    });
+    if (emSmtpPass.trim()) setEmSmtpPass('');
+    applyEmailBackupStatus(updated);
+    return updated;
+  };
+
+  const handleSaveEmailBackup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEmailSaving(true);
+    setEmailAlert(null);
+    try {
+      await saveEmailBackupFields();
+      setEmailAlert({ type: 'success', text: 'Email SMTP backup settings saved.' });
+    } catch (err: any) {
+      setEmailAlert({ type: 'error', text: err?.message || 'Failed to save email backup settings.' });
+    } finally {
+      setEmailSaving(false);
+    }
+  };
+
+  const handleSendEmailBackupNow = async () => {
+    setEmailSending(true);
+    setEmailAlert(null);
+    try {
+      await saveEmailBackupFields();
+      const res = await sendEmailBackupNowApi();
+      applyEmailBackupStatus(res.status);
+      const logs = await getEmailBackupLogsApi(15).catch(() => []);
+      setEmailLogs(logs);
+      setEmailAlert({ type: 'success', text: res.message });
+    } catch (err: any) {
+      setEmailAlert({ type: 'error', text: err?.message || 'Could not send backup email.' });
+      const logs = await getEmailBackupLogsApi(15).catch(() => []);
+      setEmailLogs(logs);
+    } finally {
+      setEmailSending(false);
+    }
+  };
+
   const getRoleBadge = (role: Role) => {
     switch (role) {
       case 'ADMIN':
@@ -336,6 +595,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       icon: (
         <>
           <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+        </>
+      ),
+    },
+    {
+      id: 'email-backup',
+      title: 'Email SMTP backup',
+      hint: 'Daily CSV backup to inbox',
+      icon: (
+        <>
+          <path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+          <polyline points="22,6 12,13 2,6" />
+        </>
+      ),
+    },
+    {
+      id: 'backup',
+      title: 'Google Sheets backup',
+      hint: 'Daily sheet sync (optional)',
+      icon: (
+        <>
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <line x1="3" y1="9" x2="21" y2="9" />
+          <line x1="9" y1="21" x2="9" y2="9" />
         </>
       ),
     },
@@ -735,6 +1017,707 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </form>
             </section>
+          )}
+
+          {/* EMAIL SMTP DAILY CSV BACKUP */}
+          {activeTab === 'email-backup' && (
+            <>
+              <div className="wa-st-hero">
+                <div>
+                  <span className="wa-st-hero-kicker">Off-Server Recovery · Daily Email CSV Backup</span>
+                  <h3 className="wa-st-hero-title">
+                    {emailStatus?.recipients
+                      ? `Sending to: ${emailStatus.recipients}`
+                      : 'No recipient email configured yet'}
+                  </h3>
+                  <p className="wa-st-hero-meta">
+                    Auto-backup:{' '}
+                    <strong>
+                      {emailStatus?.enabled
+                        ? `Daily at ${emailStatus.syncTime} (${emailStatus.syncTimezone})`
+                        : 'Paused'}
+                    </strong>
+                    <span className="wa-st-hero-sep" aria-hidden="true">·</span>
+                    Last emailed:{' '}
+                    <strong>
+                      {emailStatus?.lastSentAt
+                        ? new Date(emailStatus.lastSentAt).toLocaleString()
+                        : 'Never'}
+                    </strong>
+                    {emailStatus?.lastSentAt && (
+                      <>
+                        <span className="wa-st-hero-sep" aria-hidden="true">·</span>
+                        Snapshot:{' '}
+                        <strong>
+                          {emailStatus.lastSentContacts.toLocaleString('en-IN')} contacts,{' '}
+                          {emailStatus.lastSentLeads.toLocaleString('en-IN')} enquiries
+                        </strong>
+                      </>
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="wa-st-hero-btn"
+                  disabled={emailSaving || emailSending || !emRecipients.trim()}
+                  onClick={handleSendEmailBackupNow}
+                >
+                  {emailSending ? 'Sending...' : 'Send Backup Email Now'}
+                </button>
+              </div>
+
+              <section className="wa-bc-card">
+                <div className="wa-bc-card-head wa-an-card-head">
+                  <div>
+                    <h3 className="wa-bc-card-title">Daily Email (SMTP) backup configuration</h3>
+                    <p className="wa-an-desc">
+                      Emails ready-to-import CSV backups of all Contacts (starting with Phone, Display Name, Tags for
+                      Bulk Contact Upload) and WhatsApp Enquiries straight to your inbox every day.
+                    </p>
+                  </div>
+                  <span
+                    className={`wa-bc-status ${
+                      emailStatus?.lastSentStatus === 'FAILED'
+                        ? 'tone-fail'
+                        : emailStatus?.lastSentStatus === 'SUCCESS'
+                          ? 'tone-done'
+                          : emailStatus?.readyToSend
+                            ? 'tone-live'
+                            : 'tone-idle'
+                    }`}
+                  >
+                    <span className="wa-bc-status-dot" />
+                    {emailStatus?.lastSentStatus === 'FAILED'
+                      ? 'Last send failed'
+                      : emailStatus?.lastSentStatus === 'SUCCESS'
+                        ? 'Delivered'
+                        : emailStatus?.readyToSend
+                          ? 'Ready'
+                          : 'Setup needed'}
+                  </span>
+                </div>
+
+                {!emUseCustomSmtp && (
+                  <div
+                    className={`wa-st-alert ${emailStatus?.envSmtpConfigured ? 'is-success' : 'is-error'} wa-st-alert-inset`}
+                    role="status"
+                  >
+                    {emailStatus?.envSmtpConfigured
+                      ? `Server SMTP active (${emailStatus.envSmtpUser} via ${emailStatus.envSmtpHost}:${emailStatus.envSmtpPort}). Enter recipient email(s) below and save.`
+                      : 'Server .env SMTP (SMTP_HOST / SMTP_USER / SMTP_PASS) is not configured yet. Turn on Custom SMTP below to enter your SMTP / Gmail App Password here, or configure .env on the server.'}
+                  </div>
+                )}
+
+                {emailAlert && (
+                  <div
+                    className={`wa-st-alert ${emailAlert.type === 'success' ? 'is-success' : 'is-error'} wa-st-alert-inset`}
+                    role="status"
+                  >
+                    {emailAlert.text}
+                  </div>
+                )}
+
+                {!emailAlert && emailStatus?.lastSentStatus === 'FAILED' && emailStatus.lastSentMessage && (
+                  <div className="wa-st-alert is-error wa-st-alert-inset" role="status">
+                    Last backup email failed: {emailStatus.lastSentMessage}
+                  </div>
+                )}
+
+                <form onSubmit={handleSaveEmailBackup} className="wa-st-form">
+                  <label className="wa-st-field">
+                    <span className="wa-st-label">Recipient email address(es)</span>
+                    <input
+                      type="text"
+                      required
+                      value={emRecipients}
+                      onChange={(e) => setEmRecipients(e.target.value)}
+                      placeholder="contact@fgsnlive.com, backup@fgsnlive.com"
+                      className="wa-st-input"
+                    />
+                    <span className="wa-st-hint">
+                      Separate multiple email addresses with commas. Every recipient receives the daily CSV backup.
+                    </span>
+                  </label>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+                    <label className="wa-st-field">
+                      <span className="wa-st-label">Daily email time (24h)</span>
+                      <input
+                        type="time"
+                        value={emSyncTime}
+                        onChange={(e) => setEmSyncTime(e.target.value)}
+                        className="wa-st-input"
+                      />
+                    </label>
+
+                    <label className="wa-st-field">
+                      <span className="wa-st-label">Timezone</span>
+                      <select
+                        value={emSyncTimezone}
+                        onChange={(e) => setEmSyncTimezone(e.target.value)}
+                        className="wa-st-input"
+                      >
+                        {Array.from(
+                          new Set(['Asia/Kolkata', 'UTC', 'Asia/Dubai', 'Europe/London', 'America/New_York', emSyncTimezone]),
+                        ).map((tz) => (
+                          <option key={tz} value={tz}>{tz}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13.5, color: '#111b21', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={emEnabled}
+                        onChange={(e) => setEmEnabled(e.target.checked)}
+                      />
+                      <span>Enable automatic daily email backup at scheduled time</span>
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13.5, color: '#111b21', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={emIncludeLeads}
+                        onChange={(e) => setEmIncludeLeads(e.target.checked)}
+                      />
+                      <span>Also attach WhatsApp Enquiries CSV</span>
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13.5, color: '#111b21', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={emUseCustomSmtp}
+                        onChange={(e) => setEmUseCustomSmtp(e.target.checked)}
+                      />
+                      <span>Use custom SMTP credentials (instead of server .env SMTP)</span>
+                    </label>
+                  </div>
+
+                  {emUseCustomSmtp && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '14px', border: '1px solid #e9edef', borderRadius: 10, background: '#f8fafc' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
+                        <label className="wa-st-field">
+                          <span className="wa-st-label">SMTP Host</span>
+                          <input
+                            type="text"
+                            required={emUseCustomSmtp}
+                            value={emSmtpHost}
+                            onChange={(e) => setEmSmtpHost(e.target.value)}
+                            placeholder="smtp.gmail.com"
+                            className="wa-st-input"
+                          />
+                        </label>
+                        <label className="wa-st-field">
+                          <span className="wa-st-label">Port</span>
+                          <input
+                            type="number"
+                            required={emUseCustomSmtp}
+                            value={emSmtpPort}
+                            onChange={(e) => setEmSmtpPort(e.target.value)}
+                            placeholder="587"
+                            className="wa-st-input"
+                          />
+                        </label>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+                        <label className="wa-st-field">
+                          <span className="wa-st-label">SMTP Username</span>
+                          <input
+                            type="text"
+                            required={emUseCustomSmtp}
+                            value={emSmtpUser}
+                            onChange={(e) => setEmSmtpUser(e.target.value)}
+                            placeholder="contact@fgsnlive.com"
+                            className="wa-st-input"
+                          />
+                        </label>
+                        <label className="wa-st-field">
+                          <span className="wa-st-label">SMTP Password / App Password</span>
+                          <input
+                            type="password"
+                            required={emUseCustomSmtp && !emailStatus?.hasCustomSmtpPass}
+                            autoComplete="new-password"
+                            value={emSmtpPass}
+                            onChange={(e) => setEmSmtpPass(e.target.value)}
+                            placeholder={
+                              emailStatus?.hasCustomSmtpPass
+                                ? 'Encrypted password saved (enter new one to change)'
+                                : '16-char App Password or SMTP password'
+                            }
+                            className="wa-st-input"
+                          />
+                        </label>
+                      </div>
+
+                      <label className="wa-st-field">
+                        <span className="wa-st-label">From email / sender name (optional)</span>
+                        <input
+                          type="text"
+                          value={emSmtpFrom}
+                          onChange={(e) => setEmSmtpFrom(e.target.value)}
+                          placeholder="FGSN Enterprise ERP <contact@fgsnlive.com>"
+                          className="wa-st-input"
+                        />
+                        <span className="wa-st-hint">
+                          Stored encrypted with ENCRYPTION_KEY. For Google Workspace / Gmail SMTP, use an App Password
+                          from Google Account → Security → App passwords.
+                        </span>
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="wa-st-form-actions" style={{ gap: 10, flexWrap: 'wrap' }}>
+                    <button
+                      type="submit"
+                      className="wa-bc-primary"
+                      disabled={emailSaving || emailSending}
+                    >
+                      {emailSaving ? 'Saving...' : 'Save Settings'}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={emailSaving || emailSending || !emRecipients.trim()}
+                      onClick={handleSendEmailBackupNow}
+                    >
+                      {emailSending ? 'Sending Backup Email...' : 'Send Backup Email Now'}
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <section className="wa-bc-card">
+                <div className="wa-bc-card-head wa-an-card-head">
+                  <div>
+                    <h3 className="wa-bc-card-title">Recent email backup history</h3>
+                    <p className="wa-an-desc">Delivered and attempted email snapshots.</p>
+                  </div>
+                  <button type="button" className="wa-bc-act" onClick={loadEmailBackup} disabled={emailLoading}>
+                    {emailLoading ? 'Refreshing...' : 'Refresh'}
+                  </button>
+                </div>
+
+                {emailLogs.length === 0 ? (
+                  <p className="wa-st-empty">No email backups have run yet.</p>
+                ) : (
+                  <div className="wa-st-list">
+                    {emailLogs.map((log) => (
+                      <div key={log.id} className="wa-st-row">
+                        <div className="wa-st-row-main">
+                          <div className="wa-st-row-name">
+                            <strong>{log.trigger === 'SCHEDULED' ? 'Daily auto-backup' : 'Manual backup email'}</strong>
+                            <span style={{ fontSize: 12, color: '#667781' }}>
+                              {new Date(log.createdAt).toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="wa-st-row-sub">
+                            To: {log.recipients} · {log.contactsCount.toLocaleString('en-IN')} contacts ·{' '}
+                            {log.leadsCount.toLocaleString('en-IN')} enquiries
+                            {log.attachmentBytes > 0 ? ` · ${Math.max(1, Math.round(log.attachmentBytes / 1024))} KB` : ''}
+                            {log.durationMs != null ? ` · ${(log.durationMs / 1000).toFixed(1)}s` : ''}
+                            {log.message ? ` — ${log.message}` : ''}
+                          </div>
+                        </div>
+                        <div className="wa-st-row-tags">
+                          <span className={`wa-bc-status ${log.status === 'SUCCESS' ? 'tone-done' : 'tone-fail'}`}>
+                            <span className="wa-bc-status-dot" />
+                            {log.status === 'SUCCESS' ? 'Sent' : 'Failed'}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
+          {/* GOOGLE SHEETS DAILY BACKUP */}
+          {activeTab === 'backup' && (
+            <>
+              <div className="wa-st-hero">
+                <div>
+                  <span className="wa-st-hero-kicker">Disaster Recovery · Contacts &amp; Enquiries</span>
+                  <h3 className="wa-st-hero-title">
+                    {backupStatus?.spreadsheetId
+                      ? backupStatus.spreadsheetTitle || 'FGSN WhatsApp Contacts Backup'
+                      : 'Google Sheet not linked yet'}
+                  </h3>
+                  <p className="wa-st-hero-meta">
+                    Auto-backup:{' '}
+                    <strong>
+                      {backupStatus?.enabled
+                        ? `Daily at ${backupStatus.syncTime} (${backupStatus.syncTimezone})`
+                        : 'Paused'}
+                    </strong>
+                    <span className="wa-st-hero-sep" aria-hidden="true">·</span>
+                    Last sync:{' '}
+                    <strong>
+                      {backupStatus?.lastSyncAt
+                        ? new Date(backupStatus.lastSyncAt).toLocaleString()
+                        : 'Never'}
+                    </strong>
+                    {backupStatus?.lastSyncAt && (
+                      <>
+                        <span className="wa-st-hero-sep" aria-hidden="true">·</span>
+                        Backed up:{' '}
+                        <strong>
+                          {backupStatus.lastSyncedContacts.toLocaleString('en-IN')} contacts,{' '}
+                          {backupStatus.lastSyncedLeads.toLocaleString('en-IN')} enquiries
+                        </strong>
+                      </>
+                    )}
+                  </p>
+                </div>
+                {backupStatus?.spreadsheetUrl && (
+                  <a
+                    href={backupStatus.spreadsheetUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="wa-st-hero-btn"
+                  >
+                    Open Google Sheet
+                    <Ico size={15}>
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                      <polyline points="15 3 21 3 21 9" />
+                      <line x1="10" y1="14" x2="21" y2="3" />
+                    </Ico>
+                  </a>
+                )}
+              </div>
+
+              <section className="wa-bc-card">
+                <div className="wa-bc-card-head wa-an-card-head">
+                  <div>
+                    <h3 className="wa-bc-card-title">Google Sheets backup configuration</h3>
+                    <p className="wa-an-desc">
+                      Exports all Contacts (starting with Phone, Display Name, Tags to match Bulk Upload CSV) and
+                      optionally WhatsApp Enquiries into Google Sheets every day.
+                    </p>
+                  </div>
+                  <span
+                    className={`wa-bc-status ${
+                      backupStatus?.lastSyncStatus === 'FAILED'
+                        ? 'tone-fail'
+                        : backupStatus?.lastSyncStatus === 'SUCCESS'
+                          ? 'tone-done'
+                          : backupStatus?.hasCredentials
+                            ? 'tone-live'
+                            : 'tone-idle'
+                    }`}
+                  >
+                    <span className="wa-bc-status-dot" />
+                    {backupStatus?.lastSyncStatus === 'FAILED'
+                      ? 'Last sync failed'
+                      : backupStatus?.lastSyncStatus === 'SUCCESS'
+                        ? 'Synced'
+                        : backupStatus?.hasCredentials
+                          ? 'Credentials saved'
+                          : 'Setup needed'}
+                  </span>
+                </div>
+
+                {backupAlert && (
+                  <div
+                    className={`wa-st-alert ${backupAlert.type === 'success' ? 'is-success' : 'is-error'} wa-st-alert-inset`}
+                    role="status"
+                  >
+                    {backupAlert.text}
+                  </div>
+                )}
+
+                {!backupAlert && backupStatus?.lastSyncStatus === 'FAILED' && backupStatus.lastSyncMessage && (
+                  <div className="wa-st-alert is-error wa-st-alert-inset" role="status">
+                    Last scheduled sync failed: {backupStatus.lastSyncMessage}
+                  </div>
+                )}
+
+                <form onSubmit={handleSaveBackup} className="wa-st-form">
+                  <div className="wa-st-field">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                      <span className="wa-st-label">Google Service Account JSON key</span>
+                      <label className="wa-bc-act" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <input
+                          type="file"
+                          accept=".json,application/json"
+                          onChange={handleServiceJsonFile}
+                          style={{ display: 'none' }}
+                        />
+                        Upload .json file
+                      </label>
+                    </div>
+                    <textarea
+                      value={bkServiceJson}
+                      onChange={(e) => setBkServiceJson(e.target.value)}
+                      placeholder={
+                        backupStatus?.hasCredentials
+                          ? 'Encrypted credentials are saved on the server. Paste or upload a new .json key only to replace them.'
+                          : 'Paste your Google Service Account JSON key here (or click Upload .json file above)...'
+                      }
+                      className="wa-st-input"
+                      style={{
+                        height: 'auto',
+                        minHeight: 106,
+                        padding: '10px 12px',
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        resize: 'vertical',
+                      }}
+                    />
+                    {backupStatus?.serviceAccountEmail ? (
+                      <span className="wa-st-hint" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span>
+                          Service account: <code className="wa-st-code">{backupStatus.serviceAccountEmail}</code>
+                        </span>
+                        <button
+                          type="button"
+                          className="wa-bc-act"
+                          onClick={() => {
+                            navigator.clipboard.writeText(backupStatus.serviceAccountEmail || '');
+                            setBackupAlert({ type: 'success', text: 'Service account email copied!' });
+                          }}
+                        >
+                          Copy email
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="wa-st-hint">
+                        Stored encrypted at rest using ENCRYPTION_KEY and never shown back in the UI.
+                      </span>
+                    )}
+                  </div>
+
+                  <label className="wa-st-field">
+                    <span className="wa-st-label">Target Google Sheet URL or Spreadsheet ID</span>
+                    <input
+                      type="text"
+                      value={bkSpreadsheetInput}
+                      onChange={(e) => setBkSpreadsheetInput(e.target.value)}
+                      placeholder="https://docs.google.com/spreadsheets/d/... or leave empty to auto-create"
+                      className="wa-st-input"
+                    />
+                    <span className="wa-st-hint">
+                      Either click <strong>Create New Sheet &amp; Sync</strong> below, or create a blank Google Sheet,
+                      share it as <strong>Editor</strong> with your service account email above, and paste its URL here.
+                    </span>
+                  </label>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                    <label className="wa-st-field">
+                      <span className="wa-st-label">New sheet title</span>
+                      <input
+                        type="text"
+                        value={bkTitle}
+                        onChange={(e) => setBkTitle(e.target.value)}
+                        placeholder="FGSN WhatsApp Contacts Backup"
+                        className="wa-st-input"
+                      />
+                    </label>
+
+                    <label className="wa-st-field">
+                      <span className="wa-st-label">Auto-share created sheet with email</span>
+                      <input
+                        type="email"
+                        value={bkShareEmail}
+                        onChange={(e) => setBkShareEmail(e.target.value)}
+                        placeholder="you@gmail.com (optional)"
+                        className="wa-st-input"
+                      />
+                    </label>
+                  </div>
+
+                  <label className="wa-st-field">
+                    <span className="wa-st-label">Shared Drive folder URL or ID (optional)</span>
+                    <input
+                      type="text"
+                      value={bkFolderId}
+                      onChange={(e) => setBkFolderId(e.target.value)}
+                      placeholder="Optional Drive folder URL or ID"
+                      className="wa-st-input"
+                    />
+                    <span className="wa-st-hint">
+                      Needed only if your Google Service Account hits a personal Drive storage quota error when creating
+                      new sheets automatically.
+                    </span>
+                  </label>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+                    <label className="wa-st-field">
+                      <span className="wa-st-label">Daily sync time (24h)</span>
+                      <input
+                        type="time"
+                        value={bkSyncTime}
+                        onChange={(e) => setBkSyncTime(e.target.value)}
+                        className="wa-st-input"
+                      />
+                    </label>
+
+                    <label className="wa-st-field">
+                      <span className="wa-st-label">Timezone</span>
+                      <select
+                        value={bkSyncTimezone}
+                        onChange={(e) => setBkSyncTimezone(e.target.value)}
+                        className="wa-st-input"
+                      >
+                        {Array.from(
+                          new Set(['Asia/Kolkata', 'UTC', 'Asia/Dubai', 'Europe/London', 'America/New_York', bkSyncTimezone]),
+                        ).map((tz) => (
+                          <option key={tz} value={tz}>{tz}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="wa-st-field">
+                      <span className="wa-st-label">Contacts tab name</span>
+                      <input
+                        type="text"
+                        value={bkTabName}
+                        onChange={(e) => setBkTabName(e.target.value)}
+                        placeholder="Contacts"
+                        className="wa-st-input"
+                      />
+                    </label>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13.5, color: '#111b21', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={bkEnabled}
+                        onChange={(e) => setBkEnabled(e.target.checked)}
+                      />
+                      <span>Enable automatic daily backup at scheduled time</span>
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13.5, color: '#111b21', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={bkIncludeLeads}
+                        onChange={(e) => setBkIncludeLeads(e.target.checked)}
+                      />
+                      <span>Also export WhatsApp Enquiries to a second tab</span>
+                    </label>
+                  </div>
+
+                  <div className="wa-st-form-actions" style={{ gap: 10, flexWrap: 'wrap' }}>
+                    <button
+                      type="submit"
+                      className="wa-bc-primary"
+                      disabled={backupSaving || backupCreating || backupSyncing}
+                    >
+                      {backupSaving ? 'Saving...' : 'Save Settings'}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={backupSaving || backupCreating || backupSyncing || (!bkServiceJson.trim() && !backupStatus?.hasCredentials)}
+                      onClick={handleCreateBackupSheet}
+                    >
+                      {backupCreating ? 'Creating Sheet...' : 'Create New Sheet & Sync'}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={
+                        backupSaving ||
+                        backupCreating ||
+                        backupSyncing ||
+                        (!bkSpreadsheetInput.trim() && !backupStatus?.spreadsheetId)
+                      }
+                      onClick={handleSyncBackupNow}
+                    >
+                      {backupSyncing ? 'Syncing...' : 'Backup Now'}
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <section className="wa-bc-card">
+                <div className="wa-bc-card-head wa-an-card-head">
+                  <div>
+                    <h3 className="wa-bc-card-title">Recent backup runs</h3>
+                    <p className="wa-an-desc">Latest automatic daily runs and manual exports.</p>
+                  </div>
+                  <button type="button" className="wa-bc-act" onClick={loadBackup} disabled={backupLoading}>
+                    {backupLoading ? 'Refreshing...' : 'Refresh'}
+                  </button>
+                </div>
+
+                {backupLogs.length === 0 ? (
+                  <p className="wa-st-empty">No backups have run yet.</p>
+                ) : (
+                  <div className="wa-st-list">
+                    {backupLogs.map((log) => (
+                      <div key={log.id} className="wa-st-row">
+                        <div className="wa-st-row-main">
+                          <div className="wa-st-row-name">
+                            <strong>
+                              {log.trigger === 'SCHEDULED'
+                                ? 'Daily auto-backup'
+                                : log.trigger === 'CREATE'
+                                  ? 'Initial sheet creation'
+                                  : 'Manual backup'}
+                            </strong>
+                            <span style={{ fontSize: 12, color: '#667781' }}>
+                              {new Date(log.createdAt).toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="wa-st-row-sub">
+                            {log.contactsCount.toLocaleString('en-IN')} contacts ·{' '}
+                            {log.leadsCount.toLocaleString('en-IN')} enquiries
+                            {log.durationMs != null ? ` · ${(log.durationMs / 1000).toFixed(1)}s` : ''}
+                            {log.message ? ` — ${log.message}` : ''}
+                          </div>
+                        </div>
+                        <div className="wa-st-row-tags">
+                          <span className={`wa-bc-status ${log.status === 'SUCCESS' ? 'tone-done' : 'tone-fail'}`}>
+                            <span className="wa-bc-status-dot" />
+                            {log.status === 'SUCCESS' ? 'Success' : 'Failed'}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="wa-bc-card">
+                <div className="wa-bc-card-head wa-an-card-head">
+                  <div>
+                    <h3 className="wa-bc-card-title">Quick Google Cloud setup guide</h3>
+                    <p className="wa-an-desc">One-time 3-minute setup using a Google Service Account.</p>
+                  </div>
+                </div>
+                <ol className="wa-au-steps wa-st-steps">
+                  <li className="wa-au-step">
+                    <span className="wa-au-num" aria-hidden="true">1</span>
+                    <div><p>Open <strong>Google Cloud Console</strong>, select or create a project, and enable <strong>Google Sheets API</strong> and <strong>Google Drive API</strong>.</p></div>
+                  </li>
+                  <li className="wa-au-step">
+                    <span className="wa-au-num" aria-hidden="true">2</span>
+                    <div><p>Go to <strong>IAM &amp; Admin → Service Accounts</strong>, create a Service Account, and create a new <strong>JSON key</strong>.</p></div>
+                  </li>
+                  <li className="wa-au-step">
+                    <span className="wa-au-num" aria-hidden="true">3</span>
+                    <div><p>Upload or paste the downloaded <code className="wa-st-code">.json</code> key file above and enter your email under <strong>Auto-share created sheet</strong>.</p></div>
+                  </li>
+                  <li className="wa-au-step">
+                    <span className="wa-au-num" aria-hidden="true">4</span>
+                    <div><p>Click <strong>Create New Sheet &amp; Sync</strong> (or if using a personal Gmail account without Shared Drive quota, create a blank Google Sheet in your Drive, click <strong>Share → Editor</strong> with the service account email, paste its link above, and click <strong>Backup Now</strong>).</p></div>
+                  </li>
+                  <li className="wa-au-step">
+                    <span className="wa-au-num" aria-hidden="true">5</span>
+                    <div><p>Leave <strong>Enable automatic daily backup</strong> checked — every day at your chosen time, all Contacts and Enquiries refresh automatically in the sheet.</p></div>
+                  </li>
+                </ol>
+              </section>
+            </>
           )}
         </div>
       </div>

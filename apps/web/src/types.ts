@@ -568,3 +568,91 @@ export interface BotSimulateResponse {
   outbound: SimulatedBotMessage[];
   leadCode?: string;
 }
+
+export interface GoogleSheetsBackupStatus {
+  configured: boolean;
+  hasCredentials: boolean;
+  serviceAccountEmail: string | null;
+  enabled: boolean;
+  spreadsheetId: string | null;
+  spreadsheetUrl: string | null;
+  spreadsheetTitle: string;
+  sheetTabName: string;
+  includeLeadsTab: boolean;
+  shareWithEmail: string;
+  driveFolderId: string;
+  syncTime: string;
+  syncTimezone: string;
+  lastSyncAt: string | null;
+  lastSyncStatus: string | null;
+  lastSyncMessage: string | null;
+  lastSyncedContacts: number;
+  lastSyncedLeads: number;
+}
+
+export interface GoogleSheetsBackupLog {
+  id: string;
+  trigger: string;
+  status: string;
+  contactsCount: number;
+  leadsCount: number;
+  spreadsheetId: string | null;
+  message: string | null;
+  durationMs: number | null;
+  createdAt: string;
+}
+
+export interface GoogleSheetsBackupSyncResult {
+  success: boolean;
+  message: string;
+  contactsCount: number;
+  leadsCount: number;
+  status: GoogleSheetsBackupStatus;
+}
+
+export interface EmailBackupStatus {
+  enabled: boolean;
+  recipients: string;
+  includeLeads: boolean;
+  syncTime: string;
+  syncTimezone: string;
+  useCustomSmtp: boolean;
+  smtpHost: string;
+  smtpPort: number;
+  smtpUser: string;
+  hasCustomSmtpPass: boolean;
+  smtpFrom: string;
+  envSmtpConfigured: boolean;
+  envSmtpHost: string | null;
+  envSmtpPort: number;
+  envSmtpUser: string | null;
+  envSmtpFrom: string | null;
+  readyToSend: boolean;
+  lastSentAt: string | null;
+  lastSentStatus: string | null;
+  lastSentMessage: string | null;
+  lastSentContacts: number;
+  lastSentLeads: number;
+}
+
+export interface EmailBackupLog {
+  id: string;
+  trigger: string;
+  status: string;
+  recipients: string;
+  contactsCount: number;
+  leadsCount: number;
+  attachmentBytes: number;
+  message: string | null;
+  durationMs: number | null;
+  createdAt: string;
+}
+
+export interface EmailBackupSendResult {
+  success: boolean;
+  message: string;
+  contactsCount: number;
+  leadsCount: number;
+  attachmentBytes: number;
+  status: EmailBackupStatus;
+}

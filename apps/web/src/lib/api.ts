@@ -527,3 +527,79 @@ export async function simulateBotApi(body: {
     body: JSON.stringify(body),
   });
 }
+
+export async function getGoogleSheetsBackupApi() {
+  return apiFetch<import('../types').GoogleSheetsBackupStatus>('/backup/google-sheets');
+}
+
+export async function updateGoogleSheetsBackupApi(body: {
+  enabled?: boolean;
+  serviceAccountJson?: string;
+  spreadsheetIdOrUrl?: string;
+  spreadsheetTitle?: string;
+  sheetTabName?: string;
+  includeLeadsTab?: boolean;
+  shareWithEmail?: string;
+  driveFolderId?: string;
+  syncTime?: string;
+  syncTimezone?: string;
+}) {
+  return apiFetch<import('../types').GoogleSheetsBackupStatus>('/backup/google-sheets', {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function createGoogleBackupSheetApi(body?: {
+  title?: string;
+  shareWithEmail?: string;
+  driveFolderId?: string;
+}) {
+  return apiFetch<import('../types').GoogleSheetsBackupSyncResult>('/backup/google-sheets/create-sheet', {
+    method: 'POST',
+    body: JSON.stringify(body || {}),
+  });
+}
+
+export async function syncGoogleSheetsNowApi() {
+  return apiFetch<import('../types').GoogleSheetsBackupSyncResult>('/backup/google-sheets/sync', {
+    method: 'POST',
+  });
+}
+
+export async function getGoogleSheetsBackupLogsApi(limit = 20) {
+  return apiFetch<import('../types').GoogleSheetsBackupLog[]>(`/backup/google-sheets/logs?limit=${limit}`);
+}
+
+export async function getEmailBackupApi() {
+  return apiFetch<import('../types').EmailBackupStatus>('/backup/email');
+}
+
+export async function updateEmailBackupApi(body: {
+  enabled?: boolean;
+  recipients?: string;
+  includeLeads?: boolean;
+  syncTime?: string;
+  syncTimezone?: string;
+  useCustomSmtp?: boolean;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpUser?: string;
+  smtpPass?: string;
+  smtpFrom?: string;
+}) {
+  return apiFetch<import('../types').EmailBackupStatus>('/backup/email', {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function sendEmailBackupNowApi() {
+  return apiFetch<import('../types').EmailBackupSendResult>('/backup/email/send-now', {
+    method: 'POST',
+  });
+}
+
+export async function getEmailBackupLogsApi(limit = 20) {
+  return apiFetch<import('../types').EmailBackupLog[]>(`/backup/email/logs?limit=${limit}`);
+}

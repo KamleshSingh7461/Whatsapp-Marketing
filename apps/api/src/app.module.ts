@@ -14,6 +14,8 @@ import { CampaignsModule } from './campaigns/campaigns.module';
 import { AutomationsModule } from './automations/automations.module';
 import { ReplyRulesModule } from './reply-rules/reply-rules.module';
 import { LeadsModule } from './leads/leads.module';
+import { GoogleSheetsBackupModule } from './google-sheets-backup/google-sheets-backup.module';
+import { EmailBackupModule } from './email-backup/email-backup.module';
 
 @Module({
   imports: [
@@ -29,6 +31,8 @@ import { LeadsModule } from './leads/leads.module';
     AutomationsModule,
     ReplyRulesModule,
     LeadsModule,
+    GoogleSheetsBackupModule,
+    EmailBackupModule,
     AuthModule,
     WhatsappIntegrationModule,
     TemplatesModule,

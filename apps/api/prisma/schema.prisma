@@ -499,3 +499,83 @@ model WhatsappAutomationLog {
   @@index([createdAt])
   @@index([phone])
 }
+
+// =========================================================================
+// Daily Google Sheets Disaster-Recovery Contact & Lead Backup
+// =========================================================================
+
+model GoogleSheetsBackupConfig {
+  id                  String    @id @default("default")
+  enabled             Boolean   @default(false)
+  credentialsEnc      String?
+  serviceAccountEmail String?
+  spreadsheetId       String?
+  spreadsheetUrl      String?
+  spreadsheetTitle    String    @default("FGSN WhatsApp Contacts Backup")
+  sheetTabName        String    @default("Contacts")
+  includeLeadsTab     Boolean   @default(true)
+  shareWithEmail      String?
+  driveFolderId       String?
+  syncTime            String    @default("02:00")
+  syncTimezone        String    @default("Asia/Kolkata")
+  lastSyncAt          DateTime?
+  lastSyncStatus      String?
+  lastSyncMessage     String?
+  lastSyncedContacts  Int       @default(0)
+  lastSyncedLeads     Int       @default(0)
+  updatedAt           DateTime  @updatedAt
+}
+
+model GoogleSheetsBackupLog {
+  id            String   @id @default(cuid())
+  trigger       String   // SCHEDULED | MANUAL | CREATE
+  status        String   // SUCCESS | FAILED
+  contactsCount Int      @default(0)
+  leadsCount    Int      @default(0)
+  spreadsheetId String?
+  message       String?
+  durationMs    Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// =========================================================================
+// Daily Email (SMTP) Disaster-Recovery CSV Backup
+// =========================================================================
+
+model EmailBackupConfig {
+  id                String    @id @default("default")
+  enabled           Boolean   @default(false)
+  recipients        String    @default("")
+  includeLeads      Boolean   @default(true)
+  syncTime          String    @default("02:00")
+  syncTimezone      String    @default("Asia/Kolkata")
+  useCustomSmtp     Boolean   @default(false)
+  smtpHost          String?
+  smtpPort          Int       @default(587)
+  smtpUser          String?
+  smtpPassEnc       String?
+  smtpFrom          String?
+  lastSentAt        DateTime?
+  lastSentStatus    String?   // SUCCESS | FAILED
+  lastSentMessage   String?
+  lastSentContacts  Int       @default(0)
+  lastSentLeads     Int       @default(0)
+  updatedAt         DateTime  @updatedAt
+}
+
+model EmailBackupLog {
+  id              String   @id @default(cuid())
+  trigger         String   // SCHEDULED | MANUAL
+  status          String   // SUCCESS | FAILED
+  recipients      String
+  contactsCount   Int      @default(0)
+  leadsCount      Int      @default(0)
+  attachmentBytes Int      @default(0)
+  message         String?
+  durationMs      Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+}

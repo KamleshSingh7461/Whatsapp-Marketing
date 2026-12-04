@@ -149,4 +149,62 @@ export class MailService {
       };
     }
   }
+
+  getEnvSmtpSummary() {
+    const host = process.env.SMTP_HOST?.trim() || null;
+    const port = Number(process.env.SMTP_PORT) || 587;
+    const user = process.env.SMTP_USER?.trim() || null;
+    const pass = process.env.SMTP_PASS?.trim() || null;
+    const from = process.env.SMTP_FROM?.trim() || null;
+    return {
+      configured: Boolean(host && user && pass && this.transporter),
+      host,
+      port,
+      user,
+      from,
+    };
+  }
+
+  async sendEmailWithAttachments(dto: {
+    to: string[];
+    subject: string;
+    text: string;
+    html: string;
+    attachments: Array<{ filename: string; content: Buffer | string; contentType?: string }>;
+    customSmtp?: { host: string; port: number; user: string; pass: string; from?: string };
+  }): Promise<{ messageId: string | null }> {
+    let activeTransporter = this.transporter;
+    let fromAddress = process.env.SMTP_FROM || 'FGSN Enterprise ERP <noreply@fgsnlive.com>';
+
+    if (dto.customSmtp) {
+      const port = Number(dto.customSmtp.port) || 587;
+      activeTransporter = nodemailer.createTransport({
+        host: dto.customSmtp.host,
+        port,
+        secure: port === 465,
+        auth: {
+          user: dto.customSmtp.user,
+          pass: dto.customSmtp.pass,
+        },
+      });
+      fromAddress = dto.customSmtp.from?.trim() || `FGSN Enterprise ERP <${dto.customSmtp.user}>`;
+    }
+
+    if (!activeTransporter) {
+      throw new Error(
+        'SMTP credentials are not configured on the server (.env) and Custom SMTP is disabled.',
+      );
+    }
+
+    const info = await activeTransporter.sendMail({
+      from: fromAddress,
+      to: dto.to.join(', '),
+      subject: dto.subject,
+      text: dto.text,
+      html: dto.html,
+      attachments: dto.attachments,
+    });
+
+    return { messageId: info?.messageId || null };
+  }
 }
