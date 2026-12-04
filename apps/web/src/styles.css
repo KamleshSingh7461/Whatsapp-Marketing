@@ -8791,8 +8791,10 @@ td {
 
 .wa-bc-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 8px 12px;
   padding: 16px 20px;
   border-bottom: 1px solid #e9edef;
 }
@@ -13052,6 +13054,45 @@ td {
    ========================================================================== */
 .wa-ct-rest {
   margin-top: 6px;
+}
+
+.wa-ct-head-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wa-ct-rest-pill {
+  border: 1px solid transparent;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.wa-ct-rest-pill.tone-clear {
+  background: #f0f2f5;
+  color: #54656f;
+}
+
+.wa-ct-rest-pill.tone-live:hover {
+  border-color: #d99a1c;
+}
+
+.wa-ct-rest-pill.tone-clear:hover {
+  border-color: #d1d7db;
+}
+
+.wa-ct-rest-pill.is-active {
+  border-color: #d99a1c;
+  box-shadow: 0 0 0 2px rgba(217, 154, 28, 0.2);
+}
+
+.wa-ct-rest-pill.tone-clear.is-active {
+  border-color: #00a884;
+  background: #e7fce3;
+  color: #008069;
+  box-shadow: 0 0 0 2px rgba(0, 168, 132, 0.2);
 }
 
 .wa-crm-rest {

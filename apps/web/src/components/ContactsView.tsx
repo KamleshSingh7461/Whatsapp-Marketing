@@ -3,7 +3,7 @@ import { Contact, RFMSegment, Template, User } from '../types';
 import { CurrencyCode, formatCurrency } from '../lib/currency';
 import { canManageContacts } from '../lib/permissions';
 import { csvCell, csvText, downloadCsv } from '../lib/csv';
-import { formatBlockUntil, metaBlockOf, metaBlockReason } from '../lib/metaDelivery';
+import { formatBlockUntil, isMetaBlocked, metaBlockOf, metaBlockReason } from '../lib/metaDelivery';
 import { BulkContactUploadModal } from './BulkContactUploadModal';
 import type { ContactEdit } from '../lib/api';
 import { batchNumberOf, isBatchLikeTag } from '../lib/contactBatches';
@@ -135,10 +135,11 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     [contacts],
   );
 
-  // Filters: one tag, one batch, opt-in status. They combine with the search box and the cohort chips.
+  // Filters: one tag, one batch, opt-in status, Meta delivery cooldown. They combine with the search box and the cohort chips.
   const [tagFilter, setTagFilter] = useState('');
   const [batchFilter, setBatchFilter] = useState('');
   const [optInFilter, setOptInFilter] = useState<'ALL' | 'IN' | 'OUT'>('ALL');
+  const [cooldownFilter, setCooldownFilter] = useState<'ALL' | 'BLOCKED' | 'CLEAR'>('ALL');
   const NO_BATCH = '__none__';
 
   const tagCounts = useMemo(() => {
@@ -158,13 +159,14 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     const m = /^Batch (\d+): Contacts (\d+) - (\d+)$/.exec(tag);
     return m ? `Batch ${m[1]} · contacts ${Number(m[2]).toLocaleString('en-IN')}–${Number(m[3]).toLocaleString('en-IN')}` : tag;
   };
-  const filtersActive = !!tagFilter || !!batchFilter || optInFilter !== 'ALL' || selectedRfm !== 'ALL' || !!search;
+  const filtersActive = !!tagFilter || !!batchFilter || optInFilter !== 'ALL' || cooldownFilter !== 'ALL' || selectedRfm !== 'ALL' || !!search;
   const clearFilters = () => {
     setSearch('');
     setSelectedRfm('ALL');
     setTagFilter('');
     setBatchFilter('');
     setOptInFilter('ALL');
+    setCooldownFilter('ALL');
   };
 
   // Add contact form
@@ -195,42 +197,44 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   const qDigits = q.replace(/[^\d]/g, '');
 
   // Worked out only when the contacts or the filters change, not on every click on the page.
-  const filtered = useMemo(
-    () =>
-      contacts.filter(c => {
-        const matchesSearch =
-          !q ||
-          (c.displayName || '').toLowerCase().includes(q) ||
-          (qDigits.length > 0 && (c.phone || '').replace(/[^\d]/g, '').includes(qDigits)) ||
-          (c.tags || []).some(t => t.toLowerCase().includes(q));
-        if (!matchesSearch) return false;
-        const tags = c.tags || [];
-        if (tagFilter && !tags.includes(tagFilter)) return false;
-        if (batchFilter === NO_BATCH ? tags.some(t => batchNumberOf(t) !== null) : batchFilter && !tags.includes(batchFilter)) return false;
-        if (optInFilter === 'IN' && !c.optedIn) return false;
-        if (optInFilter === 'OUT' && c.optedIn) return false;
-        if (selectedRfm === 'ALL') return true;
-        if (selectedRfm === 'YES_LEADS') return isHotLead(c);
-        return c.rfmSegment === selectedRfm;
-      }),
-    [contacts, q, qDigits, tagFilter, batchFilter, optInFilter, selectedRfm],
-  );
+  const filtered = useMemo(() => {
+    const now = Date.now();
+    return contacts.filter(c => {
+      const matchesSearch =
+        !q ||
+        (c.displayName || '').toLowerCase().includes(q) ||
+        (qDigits.length > 0 && (c.phone || '').replace(/[^\d]/g, '').includes(qDigits)) ||
+        (c.tags || []).some(t => t.toLowerCase().includes(q));
+      if (!matchesSearch) return false;
+      const tags = c.tags || [];
+      if (tagFilter && !tags.includes(tagFilter)) return false;
+      if (batchFilter === NO_BATCH ? tags.some(t => batchNumberOf(t) !== null) : batchFilter && !tags.includes(batchFilter)) return false;
+      if (optInFilter === 'IN' && !c.optedIn) return false;
+      if (optInFilter === 'OUT' && c.optedIn) return false;
+      if (cooldownFilter === 'BLOCKED' && !isMetaBlocked(c, now)) return false;
+      if (cooldownFilter === 'CLEAR' && isMetaBlocked(c, now)) return false;
+      if (selectedRfm === 'ALL') return true;
+      if (selectedRfm === 'YES_LEADS') return isHotLead(c);
+      return c.rfmSegment === selectedRfm;
+    });
+  }, [contacts, q, qDigits, tagFilter, batchFilter, optInFilter, cooldownFilter, selectedRfm]);
 
   // Only the first rows are drawn; "Show more" adds the next page. Drawing thousands of rows at once is what made the
   // page (and every dialog opened from it) slow. Search, filters and Download still cover every contact.
   const [rowLimit, setRowLimit] = useState(ROWS_PER_PAGE);
-  useEffect(() => setRowLimit(ROWS_PER_PAGE), [q, tagFilter, batchFilter, optInFilter, selectedRfm]);
+  useEffect(() => setRowLimit(ROWS_PER_PAGE), [q, tagFilter, batchFilter, optInFilter, cooldownFilter, selectedRfm]);
   const shownRows = useMemo(() => filtered.slice(0, rowLimit), [filtered, rowLimit]);
 
-  const { hotLeadCount, vipContacts, loyalContacts, optedInCount } = useMemo(
-    () => ({
+  const { hotLeadCount, vipContacts, loyalContacts, optedInCount, metaBlockedCount } = useMemo(() => {
+    const now = Date.now();
+    return {
       hotLeadCount: contacts.filter(isHotLead).length,
       vipContacts: contacts.filter(c => c.rfmSegment === 'CHAMPIONS'),
       loyalContacts: contacts.filter(c => c.rfmSegment === 'LOYAL_CUSTOMERS'),
       optedInCount: contacts.filter(c => c.optedIn).length,
-    }),
-    [contacts],
-  );
+      metaBlockedCount: contacts.filter(c => isMetaBlocked(c, now)).length,
+    };
+  }, [contacts]);
   const avg = (list: Contact[]) =>
     list.length > 0 ? Math.round(list.reduce((a, c) => a + (c.lifetimeValue || 0), 0) / list.length) : 0;
 
@@ -637,9 +641,23 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       <section className="wa-bc-card">
         <div className="wa-bc-card-head">
           <h3 className="wa-bc-card-title">Contacts</h3>
-          <span className="wa-bc-count">
-            {filtered.length === contacts.length ? `${contacts.length} total` : `${filtered.length} of ${contacts.length}`}
-          </span>
+          <div className="wa-ct-head-counts">
+            <button
+              type="button"
+              className={`wa-bc-status ${metaBlockedCount > 0 ? 'tone-live' : 'tone-clear'} wa-ct-rest-pill ${cooldownFilter === 'BLOCKED' ? 'is-active' : ''}`}
+              onClick={() => setCooldownFilter(prev => (prev === 'BLOCKED' ? 'ALL' : 'BLOCKED'))}
+              title="Contacts currently in cooldown because Meta recently refused to deliver to them. Click to filter."
+              aria-pressed={cooldownFilter === 'BLOCKED'}
+            >
+              <span className="wa-bc-status-dot" />
+              Meta not delivering: {metaBlockedCount.toLocaleString()}
+            </button>
+            <span className="wa-bc-count">
+              {filtered.length === contacts.length
+                ? `${contacts.length.toLocaleString()} total`
+                : `${filtered.length.toLocaleString()} of ${contacts.length.toLocaleString()}`}
+            </span>
+          </div>
         </div>
 
         <div className="wa-search-section">
@@ -706,6 +724,18 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               <option value="ALL">Everyone</option>
               <option value="IN">Opted in ({optedInCount.toLocaleString()})</option>
               <option value="OUT">Opted out ({(contacts.length - optedInCount).toLocaleString()})</option>
+            </select>
+          </label>
+          <label className={`wa-ct-filter ${cooldownFilter !== 'ALL' ? 'is-active' : ''}`}>
+            <span>Cooldown</span>
+            <select
+              value={cooldownFilter}
+              onChange={e => setCooldownFilter(e.target.value as 'ALL' | 'BLOCKED' | 'CLEAR')}
+              aria-label="Filter by Meta delivery cooldown"
+            >
+              <option value="ALL">Everyone</option>
+              <option value="BLOCKED">Meta not delivering ({metaBlockedCount.toLocaleString()})</option>
+              <option value="CLEAR">Deliverable ({(contacts.length - metaBlockedCount).toLocaleString()})</option>
             </select>
           </label>
           {filtersActive && (
