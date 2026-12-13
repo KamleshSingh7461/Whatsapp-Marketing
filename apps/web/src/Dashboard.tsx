@@ -37,6 +37,7 @@ import { InboxView } from './components/InboxView';
 import { EnquiriesView } from './components/EnquiriesView';
 import { AutomationsView } from './components/AutomationsView';
 import { CallSheetsView } from './components/CallSheetsView';
+import { PaymentLinksView } from './components/PaymentLinksView';
 import { CampaignsView } from './components/CampaignsView';
 import { TemplatesView } from './components/TemplatesView';
 import { ContactsView } from './components/ContactsView';
@@ -99,7 +100,7 @@ export function Dashboard() {
   // Navigation & Control States
   const [activeTab, setActiveTabState] = useState<TabType>(() => {
     const hash = window.location.hash.replace('#', '');
-    const validTabs: TabType[] = ['analytics', 'inbox', 'enquiries', 'automations', 'calls', 'campaigns', 'templates', 'contacts', 'settings'];
+    const validTabs: TabType[] = ['analytics', 'inbox', 'enquiries', 'automations', 'calls', 'payments', 'campaigns', 'templates', 'contacts', 'settings'];
     if (validTabs.includes(hash as TabType)) return hash as TabType;
     const saved = localStorage.getItem('fgsn_active_tab') as TabType;
     if (saved && validTabs.includes(saved)) return saved;
@@ -1879,6 +1880,7 @@ export function Dashboard() {
               showTeamActivity={canSeeCallTeamActivity(user.role)}
             />
           )}
+          {activeTab === 'payments' && canAccessTab(user.role, 'payments') && <PaymentLinksView />}
           {activeTab === 'campaigns' && canAccessTab(user.role, 'campaigns') && (
             <CampaignsView
               campaigns={campaigns}

@@ -12,6 +12,7 @@ const TAB_TITLES: Record<TabType, { title: string; subtitle: string }> = {
   contacts: { title: 'Contacts & CRM', subtitle: 'Your customers and their permissions' },
   automations: { title: 'Automations', subtitle: 'Replies sent automatically' },
   calls: { title: 'Call sheets', subtitle: 'Follow up with customers who tapped a button' },
+  payments: { title: 'Payment links', subtitle: 'Razorpay links to collect a payment from a customer' },
   analytics: { title: 'Analytics', subtitle: 'Messages, replies and costs' },
   settings: { title: 'WABA Settings', subtitle: 'Team, billing and Meta connection' },
 };

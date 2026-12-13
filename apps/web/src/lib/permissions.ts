@@ -6,16 +6,18 @@ import { TabType } from '../components/Sidebar';
  * 
  * ADMIN: Full unrestricted access to all modules, billing, team invites, credentials, and settings.
  * MARKETER: Full access to Campaigns, Templates, Audience & CRM, Automations, Analytics, and Inbox. (Restricted from WABA settings/billing/team).
- * AGENT: Customer support role. Chats and Call sheets only. Templates can still be sent from inside a chat.
+ * AGENT: Customer support role. Chats, Call sheets and Payment links only. Templates can still be sent from inside a chat.
  * Call sheets (follow-up calls to customers who tapped a button): ADMIN (Operations Admin, Super Admin), MARKETER and
  * AGENT. Agents work the calls; the Team activity view (everyone's updates) is for ADMIN and MARKETER.
  * VIEWER: Read-only access across analytics, campaigns, templates, inbox, and audience.
+ * Payment links (Razorpay): AGENT (Support agent), ADMIN and the Super Admin only. The API enforces the same
+ * (PaymentLinksController); hiding the tab here is only for the menu.
  */
 
 export const ROLE_ALLOWED_TABS: Record<Role, TabType[]> = {
-  ADMIN: ['analytics', 'inbox', 'enquiries', 'automations', 'calls', 'campaigns', 'templates', 'contacts', 'settings'],
+  ADMIN: ['analytics', 'inbox', 'enquiries', 'automations', 'calls', 'payments', 'campaigns', 'templates', 'contacts', 'settings'],
   MARKETER: ['analytics', 'inbox', 'enquiries', 'automations', 'calls', 'campaigns', 'templates', 'contacts'],
-  AGENT: ['inbox', 'enquiries', 'calls'],
+  AGENT: ['inbox', 'enquiries', 'calls', 'payments'],
   VIEWER: ['analytics', 'inbox', 'enquiries', 'campaigns', 'templates', 'contacts'],
 };
 

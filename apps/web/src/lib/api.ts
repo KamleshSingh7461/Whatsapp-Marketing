@@ -603,3 +603,57 @@ export async function sendEmailBackupNowApi() {
 export async function getEmailBackupLogsApi(limit = 20) {
   return apiFetch<import('../types').EmailBackupLog[]>(`/backup/email/logs?limit=${limit}`);
 }
+
+// ---- Razorpay payment links (support agents, admins and the super admin)
+export interface NewPaymentLink {
+  amount: number | string; // rupees
+  description: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  expiresAt?: string | null; // ISO; empty for no expiry
+  notifySms: boolean;
+  notifyEmail: boolean;
+  acceptPartial: boolean;
+  notes?: string;
+}
+
+export async function getPaymentLinksApi(params: { status?: string; q?: string; page?: number; pageSize?: number }) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set('status', params.status);
+  if (params.q) qs.set('q', params.q);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+  return apiFetch<import('../types').PaymentLinkList>(`/payment-links?${qs.toString()}`);
+}
+
+export async function getPaymentLinkApi(id: string) {
+  return apiFetch<import('../types').PaymentLink & { events: import('../types').PaymentLinkEvent[] }>(`/payment-links/${encodeURIComponent(id)}`);
+}
+
+export async function createPaymentLinkApi(body: NewPaymentLink) {
+  return apiFetch<import('../types').PaymentLink>('/payment-links', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export async function cancelPaymentLinkApi(id: string) {
+  return apiFetch<import('../types').PaymentLink>(`/payment-links/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+}
+
+export async function resendPaymentLinkApi(id: string, via: 'sms' | 'email') {
+  return apiFetch<{ ok: boolean; via: string; testMode: boolean }>(`/payment-links/${encodeURIComponent(id)}/resend`, {
+    method: 'POST',
+    body: JSON.stringify({ via }),
+  });
+}
+
+export async function refreshPaymentLinkApi(id: string) {
+  return apiFetch<import('../types').PaymentLink>(`/payment-links/${encodeURIComponent(id)}/refresh`, { method: 'POST' });
+}
+
+/** Test mode only: behaves as if the customer paid (amount in rupees; empty pays what is left). */
+export async function testPayPaymentLinkApi(id: string, amount?: string) {
+  return apiFetch<import('../types').PaymentLink>(`/payment-links/${encodeURIComponent(id)}/test-payment`, {
+    method: 'POST',
+    body: JSON.stringify(amount ? { amount } : {}),
+  });
+}

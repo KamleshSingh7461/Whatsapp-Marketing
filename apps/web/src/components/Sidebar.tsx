@@ -11,13 +11,14 @@ import {
   ContactsNavIcon,
   AutomationsNavIcon,
   CallSheetNavIcon,
+  PaymentLinksNavIcon,
   AnalyticsNavIcon,
   SettingsNavIcon,
   LockIcon,
   EnquiriesNavIcon,
 } from './WhatsAppIcons';
 
-export type TabType = 'analytics' | 'inbox' | 'enquiries' | 'automations' | 'calls' | 'campaigns' | 'templates' | 'contacts' | 'settings';
+export type TabType = 'analytics' | 'inbox' | 'enquiries' | 'automations' | 'calls' | 'payments' | 'campaigns' | 'templates' | 'contacts' | 'settings';
 
 interface SidebarProps {
   activeTab: TabType;
@@ -212,6 +213,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <CallSheetNavIcon size={20} color={activeTab === 'calls' ? '#008069' : '#54656f'} />
               <span>Call sheets</span>
+            </button>
+          )}
+
+          {/* Razorpay payment links: support agents, admins and the super admin */}
+          {canAccessTab(role, 'payments') && (
+            <button
+              className={`wa-nav-item ${activeTab === 'payments' ? 'active' : ''}`}
+              onClick={() => handleSelectTab('payments')}
+              type="button"
+            >
+              <PaymentLinksNavIcon size={20} color={activeTab === 'payments' ? '#008069' : '#54656f'} />
+              <span>Payment links</span>
             </button>
           )}
 

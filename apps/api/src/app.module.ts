@@ -16,6 +16,7 @@ import { ReplyRulesModule } from './reply-rules/reply-rules.module';
 import { LeadsModule } from './leads/leads.module';
 import { GoogleSheetsBackupModule } from './google-sheets-backup/google-sheets-backup.module';
 import { EmailBackupModule } from './email-backup/email-backup.module';
+import { PaymentLinksModule } from './payment-links/payment-links.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { EmailBackupModule } from './email-backup/email-backup.module';
     TemplatesModule,
     WebhooksModule,
     BillingModule,
+    PaymentLinksModule,
   ],
   controllers: [HealthController],
 })

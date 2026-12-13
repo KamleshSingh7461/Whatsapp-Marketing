@@ -579,3 +579,65 @@ model EmailBackupLog {
 
   @@index([createdAt])
 }
+
+// ---------------------------------------------------------------- Razorpay Payment Links
+// Staff raise a link for an amount, Razorpay (or the mock provider while testing) sends it to the customer, and the
+// webhook or the 15-minute sync moves it along. Amounts are in paise. Support agents, admins and the super admin only.
+
+enum PaymentLinkStatus {
+  CREATED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
+model PaymentLink {
+  id             String            @id @default(cuid()) // also sent to Razorpay as reference_id (unique, <= 40 chars)
+  provider       String // "mock" or "razorpay": which system the link lives in, fixed when it is created
+  providerLinkId String?           @unique // plink_...
+  shortUrl       String?
+  status         PaymentLinkStatus @default(CREATED)
+  amount         Int // paise
+  amountPaid     Int               @default(0) // paise
+  currency       String            @default("INR")
+  description    String
+  customerName   String?
+  customerEmail  String?
+  customerPhone  String? // +91XXXXXXXXXX
+  acceptPartial  Boolean           @default(false)
+  notifySms      Boolean           @default(false)
+  notifyEmail    Boolean           @default(false)
+  expiresAt      DateTime?
+  notes          String? // internal note, never shown to the customer
+  paymentId      String? // pay_... of the latest captured payment
+  paymentMethod  String?
+  paidAt         DateTime?
+  cancelledAt    DateTime?
+  lastSyncedAt   DateTime?
+  // Not foreign keys, like CallLeadUpdate: removing a team member never deletes or blocks their links.
+  createdById    String
+  createdByName  String
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  events PaymentLinkEvent[]
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+}
+
+// Append-only history of each link: who created, resent or cancelled it, and what Razorpay reported.
+model PaymentLinkEvent {
+  id        String      @id @default(cuid())
+  link      PaymentLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  linkId    String
+  type      String // created, resent_sms, resent_email, cancelled, partially_paid, paid, expired
+  source    String // staff, webhook, sync, mock
+  byUserId  String?
+  byName    String?
+  detail    Json?
+  createdAt DateTime    @default(now())
+
+  @@index([linkId, createdAt])
+}
