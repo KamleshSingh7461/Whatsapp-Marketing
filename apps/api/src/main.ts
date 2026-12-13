@@ -9,7 +9,16 @@ async function bootstrap() {
   const config = app.get(ConfigService);
 
   // Increase body payload limit to 50mb for bulk uploads
-  app.use(json({ limit: '50mb' }));
+  // Razorpay signs the exact bytes it sends, so its webhook keeps them (req.rawBody). Nest's own rawBody option does
+  // not help here: this parser runs first. Only that route, so no other webhook's behaviour changes.
+  app.use(
+    json({
+      limit: '50mb',
+      verify: (req: any, _res, buf) => {
+        if (typeof req.originalUrl === 'string' && req.originalUrl.split('?')[0] === '/api/webhooks/razorpay') req.rawBody = buf;
+      },
+    }),
+  );
   app.use(urlencoded({ extended: true, limit: '50mb' }));
 
   // Frontend's apiFetch (apps/web/src/lib/api.ts) and the Vite dev proxy both

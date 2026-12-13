@@ -13,6 +13,7 @@ import { ContactsModule } from './contacts/contacts.module';
 import { CampaignsModule } from './campaigns/campaigns.module';
 import { AutomationsModule } from './automations/automations.module';
 import { ReplyRulesModule } from './reply-rules/reply-rules.module';
+import { PaymentLinksModule } from './payment-links/payment-links.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { ReplyRulesModule } from './reply-rules/reply-rules.module';
     TemplatesModule,
     WebhooksModule,
     BillingModule,
+    PaymentLinksModule,
   ],
   controllers: [HealthController],
 })

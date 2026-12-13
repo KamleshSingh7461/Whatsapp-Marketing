@@ -331,3 +331,62 @@ export interface CallOverview {
     phone: string;
   }>;
 }
+
+// ---- Razorpay payment links (GET /payment-links). Amounts are in paise.
+export type PaymentLinkStatus = 'CREATED' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED' | 'EXPIRED';
+
+export interface PaymentLink {
+  id: string;
+  provider: 'mock' | 'razorpay';
+  testMode: boolean;
+  providerLinkId: string | null;
+  shortUrl: string | null;
+  status: PaymentLinkStatus;
+  amount: number;
+  amountPaid: number;
+  currency: string;
+  description: string;
+  customerName: string | null;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  acceptPartial: boolean;
+  notifySms: boolean;
+  notifyEmail: boolean;
+  expiresAt: string | null;
+  notes: string | null;
+  paymentId: string | null;
+  paymentMethod: string | null;
+  paidAt: string | null;
+  cancelledAt: string | null;
+  lastSyncedAt: string | null;
+  createdById: string;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaymentLinkEvent {
+  id: string;
+  type: string;
+  source: 'staff' | 'webhook' | 'sync' | 'mock';
+  byName: string | null;
+  detail: Record<string, any> | null;
+  createdAt: string;
+}
+
+export interface PaymentLinkSettings {
+  provider: 'mock' | 'razorpay';
+  testMode: boolean;
+  keysConfigured: boolean;
+  webhookConfigured: boolean;
+  webhookPath: string;
+}
+
+export interface PaymentLinkList {
+  items: PaymentLink[];
+  total: number;
+  page: number;
+  pageSize: number;
+  summary: { collected: number; outstanding: number; open: number; paid: number; cancelled: number; expired: number; all: number };
+  settings: PaymentLinkSettings;
+}
