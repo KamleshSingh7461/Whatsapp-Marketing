@@ -108,12 +108,29 @@ export class WhatsappIntegrationService {
           displayPhoneNumber = metaData.display_phone_number || displayPhoneNumber;
           verifiedName = metaData.verified_name || verifiedName;
           qualityRating = metaData.quality_rating || qualityRating;
-          tier = metaData.messaging_limit_tier || tier;
+          let metaTier: string | undefined = metaData.messaging_limit_tier;
+          // Meta moved messaging limits to the business portfolio: the phone number no longer
+          // reports messaging_limit_tier, the WABA reports whatsapp_business_manager_messaging_limit.
+          if (!metaTier && wabaId) {
+            try {
+              const wabaRes = await fetch(`https://graph.facebook.com/${apiVersion}/${wabaId}?fields=whatsapp_business_manager_messaging_limit`, {
+                headers: { Authorization: `Bearer ${systemToken}` },
+              });
+              if (wabaRes.ok) {
+                const wabaData: any = await wabaRes.json();
+                metaTier = wabaData.whatsapp_business_manager_messaging_limit;
+              }
+            } catch (e: any) {
+              this.logger.warn(`Meta WABA messaging limit fetch failed: ${e.message}`);
+            }
+          }
+          tier = metaTier || tier;
           if (tier === 'TIER_250') dailyMessageLimit = 250;
-          else if (tier === 'TIER_1K' || tier === 'TIER_2K') dailyMessageLimit = 2000;
+          else if (tier === 'TIER_1K') dailyMessageLimit = 1000;
+          else if (tier === 'TIER_2K') dailyMessageLimit = 2000;
           else if (tier === 'TIER_10K') dailyMessageLimit = 10000;
           else if (tier === 'TIER_100K') dailyMessageLimit = 100000;
-          else if (tier === 'UNLIMITED') dailyMessageLimit = 1000000;
+          else if (tier === 'UNLIMITED' || tier === 'TIER_UNLIMITED') dailyMessageLimit = 1000000;
         }
       } catch (e: any) {
         this.logger.warn(`Meta phone status fetch failed: ${e.message}`);
